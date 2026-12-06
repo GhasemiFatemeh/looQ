@@ -5,5 +5,6 @@ import org.springframework.web.cors.*;
 import java.util.*;
 @Configuration
 public class CorsConfig {
- @Bean CorsConfigurationSource corsConfigurationSource(Environment env){var c=new CorsConfiguration();String origins=env.getProperty("app.cors.allowed-origins","");if(origins.contains("*"))throw new IllegalArgumentException("Explicit CORS origins required");c.setAllowedOrigins(origins.isBlank()?List.of():Arrays.asList(origins.split(",")));c.setAllowedMethods(List.of("GET","POST","PUT","PATCH","OPTIONS"));c.setAllowedHeaders(List.of("Authorization","Content-Type","Idempotency-Key","Last-Event-ID"));c.setMaxAge(3600L);var source=new UrlBasedCorsConfigurationSource();source.registerCorsConfiguration("/**",c);return source;}
+ @Bean public CorsConfigurationSource corsConfigurationSource(Environment env){var c=new CorsConfiguration();String origins=env.getProperty("app.cors.allowed-origins","");if(origins.contains("*"))throw new IllegalArgumentException("Explicit CORS origins required");c.setAllowedOrigins(origins.isBlank()?List.of():Arrays.asList(origins.split(",")));c.setAllowedMethods(List.of("GET","POST","PUT","PATCH","OPTIONS"));c.setAllowedHeaders(List.of("Authorization","Content-Type","Idempotency-Key","Last-Event-ID"));c.setMaxAge(3600L);var source=new UrlBasedCorsConfigurationSource();source.registerCorsConfiguration("/**",c);return source;}
 }
+

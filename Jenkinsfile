@@ -6,7 +6,7 @@ pipeline {
   stage('Checkout backend') { steps { checkout scm } }
   stage('Checkout frontend') { steps { dir('frontend') { git branch:'main',credentialsId:'looq-git',url:'http://192.168.16.102:3000/h.sarlak/LooQ.git' } } }
   stage('Frontend build') { steps { sh 'sh tools/deploy/build-frontend.sh' } }
-  stage('Backend unit tests') { steps { sh 'mvn -B -s maven-settings.xml -Dtest=AuthServiceTest,QueueStateTest test'; sh 'mkdir -p target/unit-reports; cp target/surefire-reports/TEST-com.restroom.queue.AuthServiceTest.xml target/surefire-reports/TEST-com.restroom.queue.QueueStateTest.xml target/unit-reports/' } }
+  stage('Backend unit tests') { steps { sh 'mvn -B -s maven-settings.xml -Dtest=AuthServiceTest,QueueStateTest,CorsConfigTest test'; sh 'mkdir -p target/unit-reports; cp target/surefire-reports/TEST-com.restroom.queue.AuthServiceTest.xml target/surefire-reports/TEST-com.restroom.queue.QueueStateTest.xml target/surefire-reports/TEST-com.restroom.queue.CorsConfigTest.xml target/unit-reports/' } }
   stage('Oracle integration tests') { environment { RUN_ORACLE_TESTS='true' }; steps { sh 'mvn -B -s maven-settings.xml -Dtest=QueueOracleTest test' } }
   stage('Package frontend and backend') { steps { sh 'mvn -B -s maven-settings.xml -DskipTests package'; sh 'jar tf target/queue-1.0.0.jar | grep BOOT-INF/classes/static/index.html' } }
   stage('Deploy single application') { steps { sh '''set -eu
@@ -26,3 +26,4 @@ curl -fsS http://192.168.16.106:8081/v3/api-docs > /dev/null
   success { archiveArtifacts artifacts:'target/queue-1.0.0.jar',fingerprint:true }
  }
 }
+

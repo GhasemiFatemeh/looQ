@@ -1,0 +1,12 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      ORACLE_URL: ${ORACLE_URL:?required}
+      ORACLE_USERNAME: ${ORACLE_USERNAME:?required}
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:?required}
+      JWT_SECRET: ${JWT_SECRET:?required}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}

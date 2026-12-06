@@ -1,0 +1,11 @@
+app:
+  queue:
+    minimum-duration-minutes: 1
+    maximum-duration-minutes: 30
+    extension-minutes: 5
+    maximum-total-minutes: 60
+    entry-grace-period: 120s
+    scheduler-interval: 5s
+    history-retention: 90d
+  sse:
+    heartbeat-interval: 15s

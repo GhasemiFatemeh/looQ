@@ -1,0 +1,4 @@
+# Supply database and JWT settings through environment variables.
+logging:
+  level:
+    com.restroom.queue: INFO

@@ -1,0 +1,52 @@
+package com.restroom.queue.reservation;
+import com.restroom.queue.Failure;
+import com.restroom.queue.notification.EventHub;
+import java.time.*;
+import java.util.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import static com.restroom.queue.reservation.QueueStore.time;
+@Service
+public class QueueService {
+ private final QueueStore store;private final QueueProperties config;private final Clock clock;private final EventHub events;
+ public QueueService(QueueStore s,QueueProperties p,Clock c,EventHub e){store=s;config=p;clock=c;events=e;}
+ void event(String name,ReservationView r){events.afterCommit(name,r.userId(),Map.of("reservationId",r.id(),"ticketNumber",r.ticketNumber()));}
+ void checkTransition(ReservationView r,String status,boolean maintenance){if(!Types.allowed(Types.ReservationStatus.valueOf(r.status()),Types.ReservationStatus.valueOf(status),maintenance))throw new Failure("INVALID_RESERVATION_STATE",409);}
+ void transition(ReservationView r,String status,boolean maintenance){checkTransition(r,status,maintenance);store.jdbc().update("update reservation set status=?,version=version+1 where id=?",status,r.id());}
+ void room(long id,String status){store.jdbc().update("update restroom set status=?,version=version+1,updated_at=? where id=?",status,time(clock.instant()),id);}
+ public void allocate(){
+ var available=store.jdbc().queryForList("select id,restroom_type from restroom where status='AVAILABLE' order by id");
+ var waiting=store.waiting();
+ for(int i=0;i<waiting.size()&&!available.isEmpty();i++){
+  var r=waiting.get(i);Map<String,Object> chosen=null;
+  if(r.restroomPreference().equals("ANY")){
+   chosen=available.getFirst();
+   if(available.size()==2){String nextSpecific=null;for(int j=i+1;j<waiting.size();j++)if(!waiting.get(j).restroomPreference().equals("ANY")){nextSpecific=waiting.get(j).restroomPreference();break;}
+    if(nextSpecific!=null&&chosen.get("RESTROOM_TYPE").equals(nextSpecific))chosen=available.get(1);
+   }
+  }else for(var a:available)if(a.get("RESTROOM_TYPE").equals(r.restroomPreference())){chosen=a;break;}
+  if(chosen==null)continue;
+  long room=((Number)chosen.get("ID")).longValue();Instant now=clock.instant();checkTransition(r,"READY",false);
+  store.jdbc().update("update reservation set status='READY',version=version+1,restroom_id=?,ready_at=?,expires_at=? where id=?",room,time(now),time(now.plus(config.entryGracePeriod())),r.id());room(room,"RESERVED");available.remove(chosen);event("RESERVATION_READY",r);
+ }
+ }
+ @Transactional public ReservationView create(String user,Types.RestroomPreference preference,int duration){
+ store.lock();if(duration<config.minimumDurationMinutes()||duration>config.maximumDurationMinutes())throw new Failure("INVALID_DURATION",400);
+ if(store.active().stream().anyMatch(r->r.userId().equals(user)))throw new Failure("ACTIVE_RESERVATION_ALREADY_EXISTS",409);
+ int eligible=store.jdbc().queryForObject("select count(*) from restroom where status not in ('CLEANING','OUT_OF_SERVICE') and (?='ANY' or restroom_type=?)",Integer.class,preference.name(),preference.name());if(eligible==0)throw new Failure("RESTROOM_OUT_OF_SERVICE",409);
+ String id=UUID.randomUUID().toString();long ticket=store.seq("ticket_seq"),sequence=store.seq("queue_seq");store.jdbc().update("insert into reservation(id,ticket_number,user_id,preference,status,queue_sequence,estimated_duration_minutes,created_at) values(?,?,?,?,'WAITING',?,?,?)",id,"RQ-"+ticket,user,preference.name(),sequence,duration,time(clock.instant()));event("RESERVATION_CREATED",store.get(id));allocate();return store.get(id);
+ }
+ @Transactional public ReservationView start(String user,String id){store.lock();var r=store.own(id,user);if(!r.status().equals("READY"))throw new Failure("INVALID_RESERVATION_STATE",409);if(!clock.instant().isBefore(r.expiresAt()))throw new Failure("RESERVATION_EXPIRED",409);checkTransition(r,"IN_USE",false);Instant now=clock.instant();store.jdbc().update("update reservation set status='IN_USE',version=version+1,started_at=?,estimated_end_at=? where id=?",time(now),time(now.plus(Duration.ofMinutes(r.estimatedDurationMinutes()))),id);room(r.restroomId(),"OCCUPIED");event("RESERVATION_STARTED",r);return store.get(id);}
+ @Transactional public ReservationView complete(String user,String id){store.lock();var r=store.own(id,user);finish(r);return store.get(id);}
+ void finish(ReservationView r){transition(r,"COMPLETED",false);store.jdbc().update("update reservation set completed_at=?,actual_duration_seconds=? where id=?",time(clock.instant()),Math.max(0,Duration.between(r.startedAt(),clock.instant()).getSeconds()),r.id());room(r.restroomId(),"AVAILABLE");event("RESERVATION_COMPLETED",r);allocate();}
+ @Transactional public ReservationView cancel(String user,String id){store.lock();var r=store.own(id,user);transition(r,"CANCELED",false);store.jdbc().update("update reservation set canceled_at=? where id=?",time(clock.instant()),id);if(r.restroomId()!=null)room(r.restroomId(),"AVAILABLE");event("RESERVATION_CANCELED",r);allocate();return store.get(id);}
+ @Transactional public Object extend(String user,String id,String key){store.lock();var r=store.own(id,user);var old=store.jdbc().queryForList("select duration_minutes,estimated_end_at from extension_request where reservation_id=? and request_key=?",id,key);if(!old.isEmpty())return Map.of("estimatedDurationMinutes",old.getFirst().get("DURATION_MINUTES"),"estimatedEndAt",store.jdbc().queryForObject("select estimated_end_at from extension_request where reservation_id=? and request_key=?",OffsetDateTime.class,id,key).toInstant());if(!r.status().equals("IN_USE"))throw new Failure("INVALID_RESERVATION_STATE",409);int total=r.estimatedDurationMinutes()+config.extensionMinutes();if(total>config.maximumTotalMinutes())throw new Failure("EXTENSION_LIMIT_EXCEEDED",409);Instant end=r.estimatedEndAt().plus(Duration.ofMinutes(config.extensionMinutes()));store.jdbc().update("update reservation set estimated_duration_minutes=?,estimated_end_at=?,overtime_notified=0,reminder_notified=0,version=version+1 where id=?",total,time(end),id);store.jdbc().update("insert into extension_request values(?,?,?,?)",id,key,total,time(end));event("RESERVATION_EXTENDED",r);return Map.of("estimatedDurationMinutes",total,"estimatedEndAt",end);}
+ @Transactional public ReservationView preference(String user,String id,Types.RestroomPreference preference){store.lock();var r=store.own(id,user);if(!r.status().equals("WAITING"))throw new Failure("INVALID_RESERVATION_STATE",409);int eligible=store.jdbc().queryForObject("select count(*) from restroom where status not in ('CLEANING','OUT_OF_SERVICE') and (?='ANY' or restroom_type=?)",Integer.class,preference.name(),preference.name());if(eligible==0)throw new Failure("RESTROOM_OUT_OF_SERVICE",409);store.jdbc().update("update reservation set preference=?,queue_sequence=?,version=version+1 where id=?",preference.name(),store.seq("queue_seq"),id);event("RESERVATION_PREFERENCE_CHANGED",r);allocate();return store.get(id);}
+ @Transactional public void tick(){store.lock();for(var r:store.active()){if(r.status().equals("READY")&&!clock.instant().isBefore(r.expiresAt())){transition(r,"EXPIRED",false);room(r.restroomId(),"AVAILABLE");event("RESERVATION_EXPIRED",r);}else if(r.status().equals("IN_USE")&&!clock.instant().isBefore(r.estimatedEndAt())){if(store.jdbc().update("update reservation set overtime_notified=1 where id=? and overtime_notified=0",r.id())==1)event("RESTROOM_OVERTIME",r);}else if(r.status().equals("IN_USE")&&!clock.instant().isBefore(r.estimatedEndAt().minus(config.reminderBeforeEnd()))){if(store.jdbc().update("update reservation set reminder_notified=1 where id=? and reminder_notified=0",r.id())==1)event("RESERVATION_ENDING_SOON",r);}}allocate();}
+ @Transactional public void maintenance(String actor,long id,Types.RestroomStatus status){store.lock();store.admin(actor);var rooms=store.jdbc().queryForList("select status from restroom where id=?",id);if(rooms.isEmpty())throw new Failure("RESTROOM_NOT_FOUND",404);if(status==Types.RestroomStatus.OCCUPIED||status==Types.RestroomStatus.RESERVED)throw new Failure("INVALID_RESTROOM_STATUS",400);if(rooms.getFirst().get("STATUS").equals("OCCUPIED"))throw new Failure("MAINTENANCE_CONFLICT",409);for(var r:store.active())if(Objects.equals(r.restroomId(),id)){transition(r,"WAITING",true);store.jdbc().update("update reservation set restroom_id=null,ready_at=null,expires_at=null where id=?",r.id());event("RESERVATION_REALLOCATED",r);}room(id,status.name());audit(actor,"RESTROOM_STATUS_CHANGED",Long.toString(id),status.name());events.afterCommit("RESTROOM_STATUS_CHANGED",null,Map.of("restroomId",id,"status",status));allocate();}
+ @Transactional public ReservationView forceComplete(String actor,String id,boolean vacant,String reason){store.lock();store.admin(actor);if(!vacant)throw new Failure("PHYSICAL_VACANCY_REQUIRED",400);var r=store.get(id);if(!r.status().equals("IN_USE"))throw new Failure("INVALID_RESERVATION_STATE",409);finish(r);audit(actor,"FORCE_COMPLETE",id,reason);return store.get(id);}
+ void audit(String actor,String action,String id,String reason){store.jdbc().update("insert into admin_audit values(?,?,?,?,?,?)",UUID.randomUUID().toString(),actor,action,id,reason,time(clock.instant()));}
+ @Transactional public void cleanup(){store.lock();var cutoff=time(clock.instant().minus(config.historyRetention()));store.jdbc().update("delete from extension_request where reservation_id in (select id from reservation where status in ('COMPLETED','CANCELED','EXPIRED') and created_at < ?)",cutoff);store.jdbc().update("delete from reservation where status in ('COMPLETED','CANCELED','EXPIRED') and created_at < ?",cutoff);store.jdbc().update("delete from refresh_token where expires_at < ?",time(clock.instant()));}}
+
+
+

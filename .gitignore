@@ -1,0 +1,7 @@
+target/
+.env
+.idea/
+.ssh-known-hosts
+frontend/
+.build-tools/
+src/main/resources/static/

@@ -112,3 +112,10 @@ Measured after the unified run: API ~420 MiB RAM, Oracle ~2.17 GiB RAM, host ava
 See [Frontend API Integration Guide](docs/FRONTEND_API_GUIDE.md) for all request/response contracts, validation rules, examples, errors, lifecycle actions, SSE event payloads, token rotation and React integration notes. It is designed to be usable without calling the backend.
 
 For the product meaning of each API, screen/action mapping, reservation lifecycle, queue fairness, maintenance and administrator workflows, see [Frontend Business Guide](docs/FRONTEND_BUSINESS_GUIDE.md). Read it alongside the technical frontend API reference.
+
+## Git-based combined React + API release
+Backend repository: http://192.168.16.102:3000/fa.ghasemi/looQ-api ; frontend repository: http://192.168.16.102:3000/h.sarlak/LooQ . Both main branches are checked out by the single restroom-queue-api Jenkins pipeline using Jenkins credential ID looq-git. No source archive is required anymore.
+
+The pipeline runs npm ci and npm run build with VITE_USE_MOCK_API=false and VITE_API_BASE_URL=/api/v1. Generated frontend/dist files are copied to Spring Boot static resources before Maven packages the JAR. React and API therefore share http://192.168.16.106:8081 and one application container. React routes /, /signin, /signup, /tv and /panel/** forward to index.html; API, health, documentation and missing asset paths are not SPA fallback routes. APIs retain bearer authentication. Generated assets are ignored by Git and rebuilt for each release.
+
+If Node is unavailable on the agent, build-frontend.sh installs a checksum-verified Node distribution only inside .build-tools in this job workspace. Nothing is installed system-wide. Frontend source remains owned by its separate repository. To release frontend changes, run the same Jenkins job after committing them to the frontend main branch.

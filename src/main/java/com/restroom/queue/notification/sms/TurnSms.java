@@ -14,11 +14,13 @@ import org.springframework.web.client.*;
 
 @Service
 public class TurnSms {
- private final JdbcTemplate db;private final RestClient client;private final boolean enabled;private final String endpoint;private final String type;private final int priority,ttl;private final Clock clock;
- public TurnSms(JdbcTemplate db,Clock clock,@Value("${app.sms.enabled:false}") boolean enabled,@Value("${app.sms.endpoint:http://192.168.16.102:8001/sms-gateway-api/resources/messenger/send}") String endpoint,@Value("${app.sms.message-type:OTP}") String type,@Value("${app.sms.priority:5}") int priority,@Value("${app.sms.ttl:3}") int ttl){
-  this.db=db;this.clock=clock;this.enabled=enabled;this.endpoint=endpoint;this.type=type;this.priority=priority;this.ttl=ttl;
+ private final JdbcTemplate db;private final RestClient client;private final boolean enabled;private final String endpoint;private final String type;private final int priority,ttl;private final Clock clock;private final String authHeader,authValue;
+ @org.springframework.beans.factory.annotation.Autowired
+ public TurnSms(JdbcTemplate db,Clock clock,@Value("${app.sms.enabled:false}") boolean enabled,@Value("${app.sms.endpoint:http://192.168.16.102:8001/sms-gateway-api/resources/messenger/send}") String endpoint,@Value("${app.sms.message-type:OTP}") String type,@Value("${app.sms.priority:5}") int priority,@Value("${app.sms.ttl:3}") int ttl,@Value("${app.sms.auth-header-name:Authorization}") String authHeader,@Value("${app.sms.auth-header-value:}") String authValue){
+  this.db=db;this.clock=clock;this.enabled=enabled;this.endpoint=endpoint;this.type=type;this.priority=priority;this.ttl=ttl;this.authHeader=authHeader;this.authValue=authValue;
   var factory=new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());factory.setReadTimeout(Duration.ofSeconds(5));client=RestClient.builder().requestFactory(factory).build();
  }
+ public TurnSms(JdbcTemplate db,Clock clock,boolean enabled,String endpoint,String type,int priority,int ttl){this(db,clock,enabled,endpoint,type,priority,ttl,"Authorization","");}
  public void enqueue(String reservationId){
   if(!enabled)return;
   if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SMS enqueue requires queue transaction");
@@ -43,9 +45,10 @@ public class TurnSms {
   if(!"READY".equals(row.get("STATUS"))||((Number)row.get("VERSION")).longValue()!=((Number)row.get("READY_VERSION")).longValue()||expiry==null||!clock.instant().isBefore(expiry.toInstant())){status(id,"EXPIRED");return;}
   if(((Number)row.get("ENABLED")).intValue()!=1||row.get("MOBILE_NUMBER")==null){status(id,"SKIPPED");return;}
   try{
-   client.post().uri(endpoint).body(payload(id,(String)row.get("MESSAGE_TEXT"),(String)row.get("MOBILE_NUMBER"),priority,ttl,type)).retrieve().toBodilessEntity();status(id,"ACCEPTED");
+   client.post().uri(endpoint).headers(headers->{if(!authValue.isBlank())headers.set(authHeader,authValue);}).body(payload(id,(String)row.get("MESSAGE_TEXT"),(String)row.get("MOBILE_NUMBER"),priority,ttl,type)).retrieve().toBodilessEntity();status(id,"ACCEPTED");
   }catch(RestClientResponseException e){status(id,"FAILED");}catch(Exception e){status(id,"UNKNOWN");}
  }
  public static Map<String,Object> payload(String id,String text,String mobile,int priority,int ttl,String type){return Map.of("messageId",id,"messageText",text,"mobileNumber",mobile,"priorityNumber",priority,"ttl",ttl,"messageType",type);}
  private void status(String id,String state){db.update("update sms_outbox set status=?,updated_at=systimestamp where id=?",state,id);}
 }
+

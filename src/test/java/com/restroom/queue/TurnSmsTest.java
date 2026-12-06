@@ -6,14 +6,22 @@ import static org.mockito.Mockito.*;
 import java.time.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 class TurnSmsTest {
- @Test void sendsNotificationWithConfiguredAuthorization() throws Exception {
+ @org.junit.jupiter.params.ParameterizedTest
+ @org.junit.jupiter.params.provider.CsvSource({"SUCCESS,ACCEPTED","FAILED,FAILED","NONE,UNKNOWN","UNRECOGNIZED,UNKNOWN","EMPTY,UNKNOWN"})
+ void sendsNotificationWithConfiguredAuthorization(String providerStatus,String expectedStatus) throws Exception {
   var server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
   var captured=new java.util.concurrent.atomic.AtomicReference<String>();
   var authorization=new java.util.concurrent.atomic.AtomicReference<String>();
   server.createContext("/send",exchange->{
    authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
    captured.set(new String(exchange.getRequestBody().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
-   exchange.sendResponseHeaders(200,-1);exchange.close();
+   if(providerStatus.equals("EMPTY")){exchange.sendResponseHeaders(200,-1);}
+   else {
+    byte[] body=("{\"sendingStatus\":\""+providerStatus+"\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().set("Content-Type","application/json");
+    exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);
+   }
+   exchange.close();
   });
   server.start();
   try {
@@ -27,7 +35,7 @@ class TurnSmsTest {
    sms.deliver("id");
    assertEquals("Bearer test-only-token",authorization.get());
    assertTrue(captured.get().contains("\"messageType\":\"NOTIFICATION\""));
-   verify(db).update("update sms_outbox set status=?,updated_at=systimestamp where id=?","ACCEPTED","id");
+   verify(db).update("update sms_outbox set status=?,updated_at=systimestamp where id=?",expectedStatus,"id");
   } finally {server.stop(0);}
  }
  @Test void payloadMatchesGatewayContract(){var p=TurnSms.payload("unique-id",TurnSms.message("RQ-42"),"09123456789",5,3,"NOTIFICATION");assertEquals(6,p.size());assertEquals("unique-id",p.get("messageId"));assertEquals("09123456789",p.get("mobileNumber"));assertEquals(5,p.get("priorityNumber"));assertEquals(3,p.get("ttl"));assertEquals("NOTIFICATION",p.get("messageType"));assertTrue(p.get("messageText").toString().contains("RQ-42"));}

@@ -45,7 +45,9 @@ public class TurnSms {
   if(!"READY".equals(row.get("STATUS"))||((Number)row.get("VERSION")).longValue()!=((Number)row.get("READY_VERSION")).longValue()||expiry==null||!clock.instant().isBefore(expiry.toInstant())){status(id,"EXPIRED");return;}
   if(((Number)row.get("ENABLED")).intValue()!=1||row.get("MOBILE_NUMBER")==null){status(id,"SKIPPED");return;}
   try{
-   client.post().uri(endpoint).headers(headers->{if(!authValue.isBlank())headers.set(authHeader,authValue);}).body(payload(id,(String)row.get("MESSAGE_TEXT"),(String)row.get("MOBILE_NUMBER"),priority,ttl,type)).retrieve().toBodilessEntity();status(id,"ACCEPTED");
+   var response=client.post().uri(endpoint).headers(headers->{if(!authValue.isBlank())headers.set(authHeader,authValue);}).body(payload(id,(String)row.get("MESSAGE_TEXT"),(String)row.get("MOBILE_NUMBER"),priority,ttl,type)).retrieve().body(Map.class);
+   Object sendingStatus=response==null?null:response.get("sendingStatus");
+   status(id,"SUCCESS".equals(sendingStatus)?"ACCEPTED":"FAILED".equals(sendingStatus)?"FAILED":"UNKNOWN");
   }catch(RestClientResponseException e){status(id,"FAILED");}catch(Exception e){status(id,"UNKNOWN");}
  }
  public static Map<String,Object> payload(String id,String text,String mobile,int priority,int ttl,String type){return Map.of("messageId",id,"messageText",text,"mobileNumber",mobile,"priorityNumber",priority,"ttl",ttl,"messageType",type);}

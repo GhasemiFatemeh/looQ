@@ -22,6 +22,7 @@ curl -fsS http://192.168.16.106:8081/actuator/health
 curl -fsS http://192.168.16.106:8081/ | grep 'id="root"'
 curl -fsS http://192.168.16.106:8081/panel/account | grep 'id="root"'
 curl -fsS http://192.168.16.106:8081/v3/api-docs > /dev/null
+python3 tools/deploy/check-admin-timeout.py
 ''' } }
  }
  post {
@@ -29,6 +30,7 @@ curl -fsS http://192.168.16.106:8081/v3/api-docs > /dev/null
   success { script { if (!params.OPERATIONS_ONLY) { archiveArtifacts artifacts:'target/queue-1.0.0.jar',fingerprint:true } } }
  }
 }
+
 
 
 

@@ -7,6 +7,7 @@ app:
   auth:
     registration-enabled: ${REGISTRATION_ENABLED:true}
     access-token-expiration: 15m
+    admin-access-token-expiration: ${ADMIN_ACCESS_TOKEN_EXPIRATION:8h}
     refresh-token-expiration: 7d
     minimum-password-length: 8
     secret: ${JWT_SECRET}
@@ -31,3 +32,4 @@ app.queue.maximum-total-minutes: 60
 app.queue.entry-grace-period: 120s
 app.queue.history-retention: 90d
 app.queue.reminder-before-end: 1m
+

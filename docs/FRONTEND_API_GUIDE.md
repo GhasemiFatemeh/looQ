@@ -789,3 +789,6 @@ Allowed methods: GET, POST, PUT, PATCH, OPTIONS. Allowed request headers: Author
 - Internal HTTP, process-local rate limiting and explicit CORS are deployment constraints.
 
 This document describes the implemented contract. Update it alongside future controller/DTO changes rather than assuming unimplemented endpoints exist.
+
+## Administrator timeout update — 2026-12-06
+ADMIN access tokens issued by login or refresh now expire after 8 hours and return expiresIn=28800. USER access tokens continue to return expiresIn=900 by default. Schedule refresh using the response's expiresIn or JWT exp, not a hardcoded 15-minute timer. Existing tokens are not extended retroactively. Refresh tokens retain the existing 7-day behavior; this change is not an inactivity timeout or an absolute session limit. Account disable/password change checks still apply immediately to requests.

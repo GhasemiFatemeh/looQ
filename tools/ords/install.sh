@@ -11,16 +11,18 @@ network=$(docker inspect --format='{{range $name,$net := .NetworkSettings.Networ
 ORDS_BIN=$(docker run --rm --entrypoint /bin/sh "$IMAGE" -c 'command -v ords || find /opt /usr -type f -path "*/bin/ords" 2>/dev/null | head -n 1')
 [ -n "$ORDS_BIN" ]
 ords() { docker run --rm --user "$(id -u):$(id -g)" --network "$network" -v "$BASE/config:/config" --entrypoint "$ORDS_BIN" "$IMAGE" --config /config "$@"; }
-if [ ! -f "$BASE/config/databases/default/pool.xml" ]; then
+if [ ! -f "$BASE/.installed" ]; then
  pool_password=$(openssl rand -hex 24)
  printf '%s\n%s\n' "$ORACLE_ADMIN_PASSWORD" "$pool_password" | docker run --rm -i --user "$(id -u):$(id -g)" --network "$network" -v "$BASE/config:/config" --entrypoint "$ORDS_BIN" "$IMAGE" --config /config install --admin-user SYS --proxy-user --db-hostname restroom-queue-oracle --db-port 1521 --db-servicename FREEPDB1 --feature-sdw true --gateway-mode disabled --log-folder /config/install-logs --password-stdin
+ touch "$BASE/.installed"
 fi
+ords config set database.api.enabled false
 ords config set feature.sdw true
 ords config set restEnabledSql.active true
 ords config set security.verifySSL false
 ords config set standalone.http.port 8080
 ords config set standalone.doc.root /www
-printf '%s\n' '<!doctype html><meta http-equiv="refresh" content="0;url=/ords/sql-developer/"><a href="/ords/sql-developer/">Oracle Database Actions</a>' > "$BASE/www/index.html"
+printf '%s\n' '<!doctype html><meta http-equiv="refresh" content="0;url=/ords/sql-developer"><a href="/ords/sql-developer">Oracle Database Actions</a>' > "$BASE/www/index.html"
 docker exec -i restroom-queue-oracle sqlplus -s '/ as sysdba' <<SQL
 whenever sqlerror exit sql.sqlcode rollback
 set echo off verify off feedback off
@@ -53,7 +55,7 @@ if docker container inspect looq-ords-check >/dev/null 2>&1; then docker rm -f l
 run_ords looq-ords-check 127.0.0.1:18082
 ready=false
 for attempt in $(seq 1 60); do
- if curl -fsS http://127.0.0.1:18082/ords/sql-developer/ > /dev/null; then ready=true; break; fi
+ if curl -fsS http://127.0.0.1:18082/ords/sql-developer > /dev/null; then ready=true; break; fi
  sleep 3
 done
 [ "$ready" = true ]
@@ -66,7 +68,7 @@ if docker container inspect looq-ords >/dev/null 2>&1; then docker rm -f looq-or
 run_ords looq-ords 192.168.16.106:8082
 ready=false
 for attempt in $(seq 1 60); do
- if curl -fsS http://192.168.16.106:8082/ords/sql-developer/ > /dev/null; then ready=true; break; fi
+ if curl -fsS http://192.168.16.106:8082/ords/sql-developer > /dev/null; then ready=true; break; fi
  sleep 3
 done
 if [ "$ready" != true ]; then docker stop looq-ords >/dev/null; docker start looq-db-viewer >/dev/null; exit 1; fi

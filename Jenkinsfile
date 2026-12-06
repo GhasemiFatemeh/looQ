@@ -1,10 +1,11 @@
 pipeline {
  agent any
  options { disableConcurrentBuilds(); skipDefaultCheckout(true); timestamps(); timeout(time:45,unit:'MINUTES') }
- parameters { booleanParam(name: 'PRUNE_OTHER_USERS', defaultValue: false, description: 'Explicit cleanup retaining three administrators; refuses active reservations'); booleanParam(name: 'SETUP_DB_VIEWER', defaultValue: false, description: 'Provision read-only viewer and the requested existing administrator roles'); booleanParam(name: 'OPERATIONS_ONLY', defaultValue: false, description: 'Run requested operations without rebuilding the app') }
+ parameters { booleanParam(name: 'SETUP_ORDS', defaultValue: false, description: 'Install official Oracle Database Actions panel'); booleanParam(name: 'PRUNE_OTHER_USERS', defaultValue: false, description: 'Explicit cleanup retaining three administrators; refuses active reservations'); booleanParam(name: 'SETUP_DB_VIEWER', defaultValue: false, description: 'Provision read-only viewer and the requested existing administrator roles'); booleanParam(name: 'OPERATIONS_ONLY', defaultValue: false, description: 'Run requested operations without rebuilding the app') }
  environment { TESTCONTAINERS_RYUK_DISABLED='true'; TESTCONTAINERS_CHECKS_DISABLE='true'; DOCKER_API_VERSION='1.44' }
  stages {
   stage('Checkout backend') { steps { checkout scm } }
+  stage('Oracle Database Actions') { when { expression { params.SETUP_ORDS } }; steps { sh 'sh tools/ords/setup.sh' } }
   stage('Requested user cleanup') { when { expression { params.PRUNE_OTHER_USERS } }; steps { sh "docker exec -i restroom-queue-oracle sqlplus -s '/ as sysdba' < tools/operations/prune-users.sql" } }
   stage('Database viewer setup') { when { expression { params.SETUP_DB_VIEWER } }; steps { sh 'sh tools/db-viewer/setup.sh' } }
   stage('Checkout frontend') { when { expression { !params.OPERATIONS_ONLY } }; steps { dir('frontend') { git branch:'main',credentialsId:'looq-git',url:'http://192.168.16.102:3000/h.sarlak/LooQ.git' } } }
@@ -30,6 +31,7 @@ python3 tools/deploy/check-admin-timeout.py
   success { script { if (!params.OPERATIONS_ONLY) { archiveArtifacts artifacts:'target/queue-1.0.0.jar',fingerprint:true } } }
  }
 }
+
 
 
 

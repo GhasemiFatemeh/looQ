@@ -5,7 +5,7 @@ pipeline {
  environment { TESTCONTAINERS_RYUK_DISABLED='true'; TESTCONTAINERS_CHECKS_DISABLE='true'; DOCKER_API_VERSION='1.44' }
  stages {
   stage('Checkout backend') { steps { checkout scm } }
-  stage('Oracle Database Actions') { when { expression { params.SETUP_ORDS } }; steps { sh 'sh tools/ords/setup.sh' } }
+  stage('Oracle Database Actions') { when { expression { params.SETUP_ORDS } }; steps { withCredentials([usernamePassword(credentialsId: 'looq-ords-editor', usernameVariable: 'ORDS_EDITOR_USER', passwordVariable: 'ORDS_EDITOR_PASSWORD')]) { sh 'sh tools/ords/setup.sh' } } }
   stage('Requested user cleanup') { when { expression { params.PRUNE_OTHER_USERS } }; steps { sh "docker exec -i restroom-queue-oracle sqlplus -s '/ as sysdba' < tools/operations/prune-users.sql" } }
   stage('Database viewer setup') { when { expression { params.SETUP_DB_VIEWER } }; steps { sh 'sh tools/db-viewer/setup.sh' } }
   stage('Checkout frontend') { when { expression { !params.OPERATIONS_ONLY } }; steps { dir('frontend') { git branch:'main',credentialsId:'looq-git',url:'http://192.168.16.102:3000/h.sarlak/LooQ.git' } } }
@@ -31,6 +31,7 @@ python3 tools/deploy/check-admin-timeout.py
   success { script { if (!params.OPERATIONS_ONLY) { archiveArtifacts artifacts:'target/queue-1.0.0.jar',fingerprint:true } } }
  }
 }
+
 
 
 

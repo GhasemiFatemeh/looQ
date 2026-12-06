@@ -1,0 +1,114 @@
+# Restroom Queue API
+
+Java 21 / Spring Boot 4 modular backend, Oracle, Flyway, Spring Data JPA/Hibernate, Spring Security JWT, Springdoc 3, JDBC transaction operations, SSE and Actuator. No frontend. Schema validation is enabled; Flyway alone manages DDL.
+
+## Architecture and data
+Feature packages: reservation (state machine, allocation and queue transactions), restroom (JPA entity and locking repository), dashboard (DTOs and waiting-time simulation), notification (after-commit SSE), user (user entity), config (clock, scheduling, CORS/bootstrap). Existing authentication classes remain in the base package. JDBC updates participate in the same JPA transaction and connection as the pessimistic room locks. Entities are never returned by controllers.
+
+V1 creates users/hashed refresh tokens. V2 adds two initial restrooms, reservation/ticket and queue sequences, extension idempotency records, audit records, foreign keys, checks and Oracle function-based unique indexes. Only one active reservation per user and one READY/IN_USE reservation per restroom are allowed. Usernames are ASCII, normalized lowercase, and unique through LOWER(TRIM(username)). UUIDs use VARCHAR2(36). Timestamps use UTC Instant and Oracle TIMESTAMP WITH TIME ZONE.
+
+## State machine and allocation
+WAITING -> READY/CANCELED; READY -> IN_USE/CANCELED/EXPIRED; IN_USE -> COMPLETED. READY -> WAITING is allowed only for maintenance reallocation, preserving sequence priority. Terminal reservations never reactivate. Start requires an unexpired READY deadline. Completion is not repeatable: a duplicate receives 409 and never releases the next user's restroom.
+
+Every queue mutation locks BOTH restroom rows with JPA PESSIMISTIC_WRITE in ascending ID order, then reads/changes reservations and allocates within the transaction. Database indexes provide a second invariant boundary. This intentionally serializes a two-restroom office and remains safe across concurrent application requests. FIFO uses Oracle queue_seq, not timestamps. Walk the waiting queue in sequence order and allocate the oldest eligible ticket to currently available rooms. For ANY with both rooms available, preserve the room needed by the next specific-preference ticket and use the other; otherwise choose ascending room ID. Allocate ANY once only. Preference changes while WAITING get a new sequence at the tail.
+
+An occupied room is NEVER freed when its estimate expires. Dashboard marks overtime and uncertainty; only explicit completion or an audited admin override with physicalVacancyConfirmed=true and a reason can release it. Cleaning/out-of-service is rejected for OCCUPIED rooms. Maintenance requeues READY tickets and attempts allocation to another eligible room. Existing WAITING tickets remain.
+
+## Waiting estimates
+Dashboard simulates each waiting ticket once over two room timelines. Occupied rooms start with their estimated remaining duration. Overtime or maintenance rooms have an unknown timeline and are unavailable to the estimate. READY rooms include remaining entry grace plus estimated usage. Simulated future starts include the configured entry-grace delay between tickets, a deliberately conservative assumption. ANY chooses the earliest known eligible timeline, using the same specific-preference tie break. Unknown estimates return null with waitingTimeUncertain. No unknown occupied room is advertised as AVAILABLE. Global queuePosition is FIFO among all waiting tickets; each room's queue includes compatible ANY tickets for display, while the simulation counts each ticket once.
+
+## API
+All application endpoints use /api/v1 and Bearer authentication except register/login/refresh.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | /auth/register | Public registration, fixed USER role, enabled, 201 |
+| POST | /auth/login | Access and refresh token pair |
+| POST | /auth/refresh | Consume/rotate refresh token |
+| POST | /auth/logout | Revoke all current user's refresh tokens |
+| GET | /auth/me | Public current-user fields |
+| PUT | /auth/change-password | Current password, new password and confirmation |
+| GET | /restrooms | Both room statuses, timing and compatible queues |
+| GET | /restrooms/{id} | One room |
+| GET | /restrooms/{id}/queue | Public ticket queue |
+| GET | /dashboard | serverTime, rooms, global queue, own active reservation and estimates |
+| POST | /reservations | restroomPreference: IRANIAN/WESTERN/ANY, estimatedDurationMinutes |
+| GET | /reservations/me/active | Own active reservation or empty response |
+| GET | /reservations/{id} | Owner-only reservation |
+| POST | /reservations/{id}/start | Confirm entry |
+| POST | /reservations/{id}/complete | Confirm exit and promote queue |
+| POST | /reservations/{id}/cancel | Cancel WAITING/READY |
+| POST | /reservations/{id}/extend | Configured increment; required Idempotency-Key header |
+| PATCH | /reservations/{id}/preference | New restroomPreference; WAITING only |
+| GET | /events | Authenticated SSE |
+| GET, POST | /admin/users | Admin list/create; role and enabled set explicitly |
+| PATCH | /admin/users/{id} | Admin enable/disable, firstName, lastName |
+| PUT | /admin/users/{id}/disable | Compatibility disable endpoint |
+| PATCH | /admin/restrooms/{id}/status | AVAILABLE/CLEANING/OUT_OF_SERVICE |
+| POST | /admin/reservations/{id}/force-complete | physicalVacancyConfirmed and reason |
+
+Swagger: /swagger-ui/index.html; schema: /v3/api-docs. Health: /actuator/health (no details). Public queue DTOs contain ticket numbers, never another user's identity/history. Reservation details are owner-only. Authentication returns legacy public field names from Oracle (e.g. ID and USERNAME); queue and dashboard DTOs use camelCase.
+
+Business errors use ProblemDetail plus code: ACTIVE_RESERVATION_ALREADY_EXISTS, RESERVATION_NOT_FOUND, RESTROOM_NOT_FOUND, INVALID_RESERVATION_STATE, RESERVATION_EXPIRED, INVALID_DURATION, RESTROOM_OUT_OF_SERVICE, RESERVATION_ACCESS_DENIED, EXTENSION_LIMIT_EXCEEDED, CONCURRENT_MODIFICATION, MAINTENANCE_CONFLICT, USERNAME_ALREADY_EXISTS, PASSWORD_MISMATCH, INVALID_PASSWORD, INVALID_CREDENTIALS, ACCOUNT_DISABLED, REGISTRATION_DISABLED, INVALID_REFRESH_TOKEN, REFRESH_TOKEN_EXPIRED. Invalid input is 400, unauthenticated 401, forbidden 403, missing resource 404 and state conflict 409. No SQL or internal exception is returned.
+
+## Authentication and React
+BCrypt passwords: minimum 8 characters and maximum 72 UTF-8 bytes. confirmPassword is never persisted. Refresh tokens use 48 random bytes and SHA-256 hashes in Oracle; rotation locks the user before the token. Password changes revoke refresh tokens and invalidate access tokens by version. Disabling users increments the version and revokes refresh tokens. Every protected request rechecks enabled/version from Oracle, including previous access tokens.
+
+Logout revokes refresh tokens; existing access tokens remain usable until their short expiry unless password/account state changes. Login/register share 10 requests/minute per direct client IP in a bounded in-process limiter. A trusted ingress limiter is required when behind a proxy or using multiple instances. Never place tokens in URLs or logs.
+
+React can use normal JSON fetch with Authorization: Bearer. Native EventSource does not support Authorization headers: use fetch-based streaming or a compatible SSE library. GET /events sends an initial full dashboard, then owner-only reservation events, public DASHBOARD_UPDATED resync hints and heartbeat. Fetch /dashboard on resync hints and after reconnect. Event IDs are connection-process hints, not a durable event log; Last-Event-ID does not replay history. Reconnect with exponential backoff and refresh access tokens as needed. Connections are closed on access expiry/account version changes; heartbeat rechecks account state. Single instance is required for complete real-time delivery. Durable queue state always resides in Oracle and survives restarts.
+
+## Configuration and development
+Required environment: ORACLE_URL, ORACLE_USERNAME, ORACLE_PASSWORD, JWT_SECRET (base64 of at least 32 secure random bytes). See .env.example. mvn -s maven-settings.xml test and package build with Java 21. Local and prod profiles exist; database/JWT secrets always come from the environment. No H2 is used.
+
+| Property | Default |
+|---|---|
+| app.auth.registration-enabled | true |
+| app.auth.access-token-expiration | 15m |
+| app.auth.refresh-token-expiration | 7d |
+| app.auth.minimum-password-length | 8 |
+| app.queue.minimum-duration-minutes | 1 |
+| app.queue.maximum-duration-minutes | 30 |
+| app.queue.entry-grace-period | 120s |
+| app.queue.scheduler-interval | 5s |
+| app.queue.extension-minutes | 5 |
+| app.queue.maximum-total-minutes | 60 |
+| app.queue.history-retention | 90d (terminal history only) |
+| app.sse.heartbeat-interval | 15s |
+| app.queue.reminder-before-end | 1m |
+| app.queue.cleanup-interval | 24h |
+| app.cors.allowed-origins | empty, same-origin only |
+
+Spring relaxed environment overrides are supported. CORS requires explicit comma-separated origins; wildcard origins are rejected. Set APP_BOOTSTRAP_ADMIN_USERNAME and APP_BOOTSTRAP_ADMIN_PASSWORD to bootstrap only when no ADMIN exists. No production password is hardcoded. Deployment provisions queueadmin with a server-generated password in the restricted .env. Read it securely on the server rather than printing it in Jenkins logs.
+
+## Oracle tests
+Unit tests exercise state transitions, validation and throttling. RUN_ORACLE_TESTS=true mvn -s maven-settings.xml verify starts an isolated ghcr.io/gvenzl/oracle-free:23-slim Testcontainers database, applies migrations and checks FIFO, ANY, same-user and cross-user concurrency, ownership, cancellation, deadline expiration, overtime, extension idempotency, preference priority, maintenance/override, usernames, token rotation, password changes and disabled accounts. Docker must be available. The integration database is temporary and never points at the deployment schema. OracleIntegrationTest is an older optional external-schema check controlled by ORACLE_TEST_URL/USERNAME/PASSWORD. Test results are reported only after execution.
+
+## Deployment and Jenkins
+Target: http://192.168.16.106:8081 ; Swagger: http://192.168.16.106:8081/swagger-ui/index.html ; health: http://192.168.16.106:8081/actuator/health . Containers: restroom-queue-api and restroom-queue-oracle. Compose project: restroom-queue. Dedicated schema: RESTROOM_QUEUE; service FREEPDB1; internal JDBC URL jdbc:oracle:thin:@//oracle:1521/FREEPDB1. Oracle has no published port and uses a persistent volume. Never run compose down -v. This is an internal HTTP development deployment: do not expose authentication publicly without TLS. Swagger is public for this internal deployment; restrict it at ingress before public access.
+
+Deployment home: /var/lib/jenkins/apps/restroom-queue. .env has mode 600 inside a mode-700 directory. tools/deploy contains runtime Dockerfile, Compose, deployment and smoke scripts. compose.yml supports an existing external Oracle. Docker Hub returned 403; Oracle uses the publisher's GHCR image. No unrelated jobs/containers are modified.
+
+Dedicated Jenkins jobs: restroom-queue-verify builds uploaded source and executes isolated Oracle tests; restroom-queue-deploy accepts an app.jar upload and deploys it; restroom-queue-api is environment diagnostics. Jenkinsfile provides the SCM-based compile/unit/Oracle/package/image/deploy/health stages when a source repository is configured. This workspace has no configured SCM remote, so the active jobs use explicit uploaded inputs. Secrets are generated on the server; Jenkins API credentials are used only during job management, not stored in repository files.
+
+The deploy script retains the previous image reference, tags images by build number and restores the previous app image on failure. V2 is additive and compatible with the earlier auth-only image. No destructive schema rollback is attempted. For manual rollback, use the image in previous-image.txt with docker compose --no-build --no-deps api and preserve all volumes.
+
+
+## Verified release — 2026-12-01
+The queue release is deployed at the URLs above. Jenkins `restroom-queue-verify` completed SUCCESS: 23 Oracle Testcontainers integration tests and 10 unit tests passed (33 executed, zero failures/errors); one legacy external-schema test was skipped. Oracle migrations and Hibernate schema validation succeeded. Jenkins `restroom-queue-deploy` build 4 completed SUCCESS with image restroom-queue-api:4 and a real container healthcheck.
+
+Live queue smoke passed: both room types, immediate reservation, FIFO waiting, owner checks, entry/exit, extension idempotency, preference change, promotion, dashboard, initial SSE. Live administrator smoke passed: administrator bootstrap, list/create users, USER forbidden from admin APIs, cleaning/availability, force-completion audit, deactivation and token rejection. The app container was restarted with a dedicated IN_USE test reservation: status and ticket survived and the reservation was then completed. Smoke reservations were cleaned. Swagger returned HTTP 200 and lists 24 paths; Actuator health returned UP.
+
+Remaining operational limitations: internal HTTP only, single-instance in-memory SSE delivery with dashboard resynchronization, bounded per-process rate limiter, and uploaded-input Jenkins jobs until an SCM remote is configured. The declarative SCM Jenkinsfile is supplied but the current workspace has no remote repository. Testcontainers Ryuk is disabled on this server due to registry restrictions; the suite explicitly stops its isolated database. No destructive volume/schema rollback was performed.
+
+## Unified Jenkins pipeline and resource check
+The only active project job is now http://192.168.16.106:8080/job/restroom-queue-api/ . It performs source loading, environment/resource checks, compile, unit tests, isolated Oracle integration tests, packaging, Docker build/deploy, health/OpenAPI checks and final resource reporting. Its first unified run completed SUCCESS with all 33 executed tests passing. The old verify/deploy jobs are disabled in /job/restroom-queue-history/; historical build records were preserved.
+
+Use tools/deploy/run-pipeline.ps1 to send a new source snapshot (credentials requested interactively). Build with Parameters with an empty SOURCE_ARCHIVE reuses the saved source snapshot. Source is supplied as a base64 archive because no SCM remote is configured; it contains no .env or credentials. Jenkinsfile is the active pipeline definition. Uploading a new snapshot does not automatically rewrite Jenkins' pipeline definition; update its script from Jenkinsfile when changing pipeline stages.
+
+Measured after the unified run: API ~420 MiB RAM, Oracle ~2.17 GiB RAM, host available RAM ~8062 MiB out of 15863 MiB, disk ~641 GiB free (27% used). A 5-second vmstat sample showed swap-in and swap-out both zero despite nearly-full historical swap allocation; CPU idle ranged 92–98%. These are point-in-time observations, not a future capacity guarantee. No unrelated containers/images/volumes were removed or restarted.
+
+## Frontend service reference
+See [Frontend API Integration Guide](docs/FRONTEND_API_GUIDE.md) for all request/response contracts, validation rules, examples, errors, lifecycle actions, SSE event payloads, token rotation and React integration notes. It is designed to be usable without calling the backend.
+
+For the product meaning of each API, screen/action mapping, reservation lifecycle, queue fairness, maintenance and administrator workflows, see [Frontend Business Guide](docs/FRONTEND_BUSINESS_GUIDE.md). Read it alongside the technical frontend API reference.

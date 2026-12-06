@@ -5,7 +5,7 @@ COPY src src
 RUN mvn -B package
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-COPY --from=build /src/target/queue-1.0.0.jar app.jar
+COPY --from=build /src/target/queue-1.0.1.jar app.jar
 USER 10001
 EXPOSE 8081
 ENTRYPOINT ["java","-jar","app.jar"]

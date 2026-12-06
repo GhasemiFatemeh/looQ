@@ -20,11 +20,11 @@ public class DashboardService {
         config = p;
     }
 
-    public record QueueEntry(String ticketNumber, String restroomPreference, int queuePosition,
+    public record QueueEntry(String ticketNumber, String firstName, String restroomPreference, int queuePosition,
                              Long estimatedWaitingSeconds, boolean waitingTimeUncertain) {
     }
 
-    public record RoomView(long restroomId, String name, String restroomType, String restroomStatus,
+    public record RoomView(long restroomId, String name, String restroomType, String restroomStatus, String occupantFirstName,
                            Instant estimatedEndAt, long remainingSeconds, boolean overtime, long overtimeSeconds,
                            long waitingCount, Long estimatedWaitingSeconds, boolean waitingTimeUncertain,
                            List<QueueEntry> queueEntries) {
@@ -44,6 +44,10 @@ public class DashboardService {
         store.lock();
         Instant now = clock.instant();
         var active = store.active();
+        Map<String, String> firstNames = new HashMap<>();
+        store.jdbc().query("select u.id,u.first_name from app_user u where exists "
+                + "(select 1 from reservation r where r.user_id=u.id and r.status in ('WAITING','READY','IN_USE'))",
+                (org.springframework.jdbc.core.RowCallbackHandler) row -> firstNames.put(row.getString("id"), row.getString("first_name")));
         var waiting = active.stream().filter(r -> r.status().equals("WAITING")).toList();
         var rooms = store.jdbc().queryForList("select id,name,restroom_type,status from restroom order by id");
         List<Slot> slots = new ArrayList<>();
@@ -64,7 +68,7 @@ public class DashboardService {
         int position = 0;
         for (var r : waiting) {
             Long eta = estimates.get(r.id());
-            entries.add(new QueueEntry(r.ticketNumber(), r.restroomPreference(), ++position, eta, eta == null));
+            entries.add(new QueueEntry(r.ticketNumber(), firstNames.get(r.userId()), r.restroomPreference(), ++position, eta, eta == null));
         }
         Map<String, Long> hypothetical = new LinkedHashMap<>();
         for (String p : List.of("IRANIAN", "WESTERN", "ANY")) {
@@ -81,7 +85,9 @@ public class DashboardService {
             long remaining = end == null ? 0 : Math.max(0, Duration.between(now, end).getSeconds());
             var queue = entries.stream().filter(e -> e.restroomPreference().equals(type) || e.restroomPreference().equals("ANY")).toList();
             Long eta = hypothetical.get(type);
-            views.add(new RoomView(id, (String) room.get("NAME"), type, status, end, remaining, overtime, overtime ? Duration.between(end, now).getSeconds() : 0, queue.size(), eta, eta == null, queue));
+            String occupantFirstName = status.equals("OCCUPIED") && current != null && current.status().equals("IN_USE")
+                    ? firstNames.get(current.userId()) : null;
+            views.add(new RoomView(id, (String) room.get("NAME"), type, status, occupantFirstName, end, remaining, overtime, overtime ? Duration.between(end, now).getSeconds() : 0, queue.size(), eta, eta == null, queue));
         }
         return new Dashboard(now, views, entries, active.stream().filter(r -> r.userId().equals(user)).findFirst().orElse(null), hypothetical, entries.stream().anyMatch(QueueEntry::waitingTimeUncertain) || views.stream().anyMatch(RoomView::waitingTimeUncertain));
     }

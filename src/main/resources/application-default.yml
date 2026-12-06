@@ -6,6 +6,5 @@ app:
     maximum-total-minutes: 60
     entry-grace-period: 120s
     scheduler-interval: 5s
-    history-retention: 90d
   sse:
     heartbeat-interval: 15s

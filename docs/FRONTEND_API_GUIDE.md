@@ -1,5 +1,7 @@
 # Frontend API Integration Guide
 
+First-name response additions (2026-12-06): `QueueEntry.firstName` contains the user's `APP_USER.FIRST_NAME`; `RoomView.occupantFirstName` contains the first name only for an OCCUPIED room with an IN_USE reservation, otherwise null. These fields apply to dashboard, restroom endpoints and the initial SSE dashboard. See [frontend changes](FRONTEND_FIRST_NAME_CHANGES.md) for UI handling; older examples below omit these additive fields.
+
 Contract reviewed against the current backend source on 2026-12-01. Examples contain fictional data, not credentials. This is a standalone reference for implementing frontend models and mocks without calling the services.
 
 ## 1. Connection and conventions
@@ -36,7 +38,7 @@ Treat missing nullable response fields like null. A successful empty body is not
 | Expiration/overtime scheduler | Every 5 seconds |
 | Ending-soon reminder | 1 minute before estimated end |
 | SSE heartbeat | Every 15 seconds |
-| Terminal history retention | 90 days |
+| Data retention | No automatic deletion |
 
 There is no public runtime-settings endpoint. Deployment overrides can change these defaults; returned timestamps and business errors remain authoritative.
 
@@ -802,4 +804,4 @@ Authenticated PUT /api/v1/auth/me/mobile-number replaces the current user's mobi
 
 A transition to READY queues an SMS for the owner when a number exists. A reallocation/new READY version has its own message ID. SMS delivery is asynchronous and does not replace SSE/dashboard, extend the entry deadline or confirm entry. A missing number never blocks reservation creation. Adding a number after a READY event does not resend a previously skipped message; it applies to future turns.
 
-Gateway payload: messageId (unique ready-event ID), messageText (Persian turn reminder including ticket label), mobileNumber, priorityNumber=5, ttl=3 and messageType=OTP. TTL is passed through as supplied; its unit/delivery behavior belongs to the gateway contract. HTTP 2xx is recorded as ACCEPTED, not proof of handset delivery. Provider errors are FAILED; ambiguous network/interruption results are UNKNOWN and are not automatically resent because provider idempotency has not been confirmed. Queue state is rechecked before sending to suppress stale/expired/started turns; an SMS already in transit can still arrive after state changes. The UI always uses live server state as authority.
+Gateway payload: messageId (unique ready-event ID), messageText (Persian turn reminder including ticket label), mobileNumber, priorityNumber=5, ttl=3 and messageType=NOTIFICATION. TTL is passed through as supplied; its unit/delivery behavior belongs to the gateway contract. HTTP 2xx is recorded as ACCEPTED, not proof of handset delivery. Provider errors are FAILED; ambiguous network/interruption results are UNKNOWN and are not automatically resent because provider idempotency has not been confirmed. Queue state is rechecked before sending to suppress stale/expired/started turns; an SMS already in transit can still arrive after state changes. The UI always uses live server state as authority.

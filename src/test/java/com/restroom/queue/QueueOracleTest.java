@@ -28,6 +28,21 @@ class QueueOracleTest {
  @AfterAll static void stop(){if(oracle!=null)oracle.stop();if(smsGateway!=null)smsGateway.stop(0);}
  String user(){String name="test"+UUID.randomUUID().toString().replace("-","");@SuppressWarnings("unchecked") var r=(Map<String,Object>)auth.register(new AuthApi.Register("Test","User",name,"password123","password123",null));return (String)r.get("ID");}
  String admin(){String id=user();db.update("update app_user set role='ADMIN' where id=?",id);return id;}
+ @Test void firstNamesInQueuesAndOccupiedRoom(){
+  String occupant=user(),waiting=user();
+  db.update("update app_user set first_name=? where id=?","علی",occupant);
+  db.update("update app_user set first_name=? where id=?","سارا",waiting);
+  var reservation=create(occupant,RestroomPreference.IRANIAN);
+  create(waiting,RestroomPreference.IRANIAN);
+  assertNull(dashboard.room(waiting,1).occupantFirstName());
+  queue.start(occupant,reservation.id());
+  var snapshot=dashboard.dashboard(waiting);
+  assertEquals("علی",snapshot.restrooms().getFirst().occupantFirstName());
+  assertEquals("سارا",snapshot.queueEntries().getFirst().firstName());
+  assertEquals("سارا",dashboard.room(waiting,1).queueEntries().getFirst().firstName());
+  queue.complete(occupant,reservation.id());
+  assertNull(dashboard.room(waiting,1).occupantFirstName());
+ }
  ReservationView create(String user,RestroomPreference p){return queue.create(user,p,2);}
  @Test void lifecycleAndFifo(){String a=user(),b=user();var first=create(a,RestroomPreference.IRANIAN);assertEquals("READY",first.status());var second=create(b,RestroomPreference.IRANIAN);assertEquals("WAITING",second.status());queue.start(a,first.id());queue.complete(a,first.id());assertEquals("READY",store.get(second.id()).status());assertThrows(Failure.class,()->queue.complete(a,first.id()));assertEquals("READY",store.get(second.id()).status());}
  @Test void anyIsAssignedOnce(){var a=create(user(),RestroomPreference.ANY);var b=create(user(),RestroomPreference.ANY);assertNotEquals(a.restroomId(),b.restroomId());assertEquals(2,store.active().size());}

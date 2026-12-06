@@ -11,7 +11,6 @@ public class QueueConfig {
  public static class Scheduler {
   private final QueueService queue;Scheduler(QueueService q){queue=q;}
   @Scheduled(fixedDelayString="${app.queue.scheduler-interval:5s}") public void run(){queue.tick();}
-  @Scheduled(fixedDelayString="${app.queue.cleanup-interval:24h}") public void cleanup(){queue.cleanup();}
  }
 }
 

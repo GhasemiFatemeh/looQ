@@ -16,7 +16,7 @@ import org.springframework.web.client.*;
 public class TurnSms {
  private final JdbcTemplate db;private final RestClient client;private final boolean enabled;private final String endpoint;private final String type;private final int priority,ttl;private final Clock clock;private final String authHeader,authValue;
  @org.springframework.beans.factory.annotation.Autowired
- public TurnSms(JdbcTemplate db,Clock clock,@Value("${app.sms.enabled:false}") boolean enabled,@Value("${app.sms.endpoint:http://192.168.16.102:8001/sms-gateway-api/resources/messenger/send}") String endpoint,@Value("${app.sms.message-type:OTP}") String type,@Value("${app.sms.priority:5}") int priority,@Value("${app.sms.ttl:3}") int ttl,@Value("${app.sms.auth-header-name:Authorization}") String authHeader,@Value("${app.sms.auth-header-value:}") String authValue){
+ public TurnSms(JdbcTemplate db,Clock clock,@Value("${app.sms.enabled:false}") boolean enabled,@Value("${app.sms.endpoint:http://192.168.16.102:8001/sms-gateway-api/resources/messenger/send}") String endpoint,@Value("${app.sms.message-type:NOTIFICATION}") String type,@Value("${app.sms.priority:5}") int priority,@Value("${app.sms.ttl:3}") int ttl,@Value("${app.sms.auth-header-name:Authorization}") String authHeader,@Value("${app.sms.auth-header-value:}") String authValue){
   this.db=db;this.clock=clock;this.enabled=enabled;this.endpoint=endpoint;this.type=type;this.priority=priority;this.ttl=ttl;this.authHeader=authHeader;this.authValue=authValue;
   var factory=new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());factory.setReadTimeout(Duration.ofSeconds(5));client=RestClient.builder().requestFactory(factory).build();
  }

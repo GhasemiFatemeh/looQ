@@ -1,5 +1,15 @@
 # Restroom Queue API
 
+## Release 1.0.1 (2026-12-06)
+
+Queue responses include `firstName`; occupied restroom responses include `occupantFirstName`. Frontend integration changes are documented in [FRONTEND_FIRST_NAME_CHANGES.md](docs/FRONTEND_FIRST_NAME_CHANGES.md).
+
+Stored application data is retained indefinitely. The user-pruning SQL script, Jenkins cleanup parameter/stage, and scheduled history/token deletion have been removed. Flyway clean is explicitly disabled. No release or scheduled application task deletes users, reservations, extensions, tokens, audit records, or SMS history. Queue expiry still updates reservation status without deleting records. Tests reset only their isolated Testcontainers database. `DataPreservationTest` checks production sources, migrations, deployment scripts, and Jenkins for destructive operations.
+
+The earlier Jenkins build [#11](http://192.168.16.106:8080/job/restroom-queue-api/11/console) executed the removed user-cleanup stage and reported only the three retained accounts. Removing the script prevents future execution; it does not restore previously deleted records.
+
+SMS uses `messageType=NOTIFICATION`. The approved Jenkins Secret Text credential `looq-sms-gateway` stores the complete Authorization header value (`Bearer …`). The deployment binds it without Groovy interpolation or shell tracing and saves it in the server's mode-600 `.env`; credentials are never committed. A direct gateway test on 2026-12-06 returned HTTP 200 and `sendingStatus=SUCCESS`; handset receipt is not verified by that response.
+
 Java 21 / Spring Boot 4 modular backend, Oracle, Flyway, Spring Data JPA/Hibernate, Spring Security JWT, Springdoc 3, JDBC transaction operations, SSE and Actuator. No frontend. Schema validation is enabled; Flyway alone manages DDL.
 
 ## Architecture and data
@@ -73,10 +83,8 @@ Required environment: ORACLE_URL, ORACLE_USERNAME, ORACLE_PASSWORD, JWT_SECRET (
 | app.queue.scheduler-interval | 5s |
 | app.queue.extension-minutes | 5 |
 | app.queue.maximum-total-minutes | 60 |
-| app.queue.history-retention | 90d (terminal history only) |
 | app.sse.heartbeat-interval | 15s |
 | app.queue.reminder-before-end | 1m |
-| app.queue.cleanup-interval | 24h |
 | app.cors.allowed-origins | empty, same-origin only |
 
 Spring relaxed environment overrides are supported. CORS requires explicit comma-separated origins; wildcard origins are rejected. Set APP_BOOTSTRAP_ADMIN_USERNAME and APP_BOOTSTRAP_ADMIN_PASSWORD to bootstrap only when no ADMIN exists. No production password is hardcoded. Deployment provisions queueadmin with a server-generated password in the restricted .env. Read it securely on the server rather than printing it in Jenkins logs.
@@ -134,11 +142,11 @@ Administrator access tokens now last 8 hours (28800 seconds); ordinary USER toke
 ## Optional turn-ready SMS
 Migration V4 adds optional app_user.mobile_number and a durable sms_outbox. Public registration accepts optional mobileNumber (09 plus 9 digits); self/admin mobile-number replacement endpoints are documented in the frontend API guide. Existing users keep null numbers and receive no SMS until a number is supplied. Queue allocation writes an outbox row atomically on READY; rollback removes it. A separate scheduled dispatcher sends only committed, still-valid READY events, without blocking queue locks. Account enablement, deadline and READY version are checked before sending. Scheduling pool size is four so gateway I/O does not monopolize the queue expiry/heartbeat scheduler.
 
-app.sms.enabled defaults false in tests/local startup; the internal Compose deployment explicitly enables it. APP_SMS_ENABLED can disable the integration. APP_SMS_ENDPOINT defaults to http://192.168.16.102:8001/sms-gateway-api/resources/messenger/send . Other configurable keys: app.sms.priority (5), ttl (3), message-type (OTP), poll-interval (2s). Message IDs are deterministic per reservation READY version. No supplied example mobile number is used as a fallback. Numbers and gateway bodies are not logged.
+app.sms.enabled defaults false in tests/local startup; the internal Compose deployment explicitly enables it. APP_SMS_ENABLED can disable the integration. APP_SMS_ENDPOINT defaults to http://192.168.16.102:8001/sms-gateway-api/resources/messenger/send . Other configurable keys: app.sms.priority (5), ttl (3), message-type (NOTIFICATION), poll-interval (2s). Message IDs are deterministic per reservation READY version. No supplied example mobile number is used as a fallback. Numbers and gateway bodies are not logged.
 
 Outbox statuses: PENDING, SENDING, ACCEPTED (HTTP 2xx, not delivered), FAILED, UNKNOWN (ambiguous network outcome; no automatic retry), EXPIRED, SKIPPED. SENDING rows older than a minute become UNKNOWN after interruption. Exact-once handset delivery cannot be guaranteed without a gateway idempotency/delivery contract. No automatic ambiguous retry is attempted. SMS rows are removed by reservation cascade when retained terminal history is purged. The read-only database viewer excludes SMS secrets/phone snapshots. Oracle integration tests use a local stub gateway and never send SMS to real numbers.
 
-Gateway authorization check: POST with an empty body (no number or message) returned 401 BMI_AUTHORIZATION_ERROR / SECURITY_TOKEN_IS_NOT_PROVIDED_OR_NOT_VALID. Deployment SMS is therefore disabled by default until the operator supplies the required security header. Set SMS_GATEWAY_AUTH_HEADER_NAME (default Authorization), SMS_GATEWAY_AUTH_HEADER_VALUE (the complete header value, including any required Bearer prefix) and APP_SMS_ENABLED=true in the restricted server .env. Never commit the token. These values are passed into the application container; local application properties use app.sms.auth-header-name/value. Testcontainers uses a local fake gateway and test-only header. No real SMS delivery is claimed before gateway credentials are supplied.
+Gateway authorization requires `Authorization: Bearer <token>`; an unprefixed token returned HTTP 401. The release pipeline uses Jenkins credential `looq-sms-gateway` to set SMS_GATEWAY_AUTH_HEADER_NAME=Authorization, SMS_GATEWAY_AUTH_HEADER_VALUE (the complete Bearer header) and APP_SMS_ENABLED=true in the restricted server .env. Never commit the token. These values are passed into the application container; local application properties use app.sms.auth-header-name/value. Testcontainers uses a local fake gateway and test-only header. A gateway success means provider acceptance, not proof of handset receipt.
 
 Frontend implementation handoff for optional registration/profile/admin mobile fields: [Frontend Mobile & SMS Changes](docs/FRONTEND_MOBILE_SMS_CHANGES.md). Includes exact APIs, validation, response mapping, cache updates, partial-save behavior, mock updates and acceptance criteria.
 

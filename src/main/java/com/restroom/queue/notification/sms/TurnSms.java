@@ -5,6 +5,7 @@ import com.restroom.queue.reservation.QueueStore;
 import java.time.*;
 import java.util.*;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -41,7 +42,13 @@ public class TurnSms {
         this.authValue = authValue;
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(5));
-        client = RestClient.builder().requestFactory(factory).build();
+        client = RestClient.builder().requestFactory(factory).requestInterceptor((request, body, execution) -> {
+            // Log the serialized bytes actually sent, with the destination number masked.
+            String json = new String(body, StandardCharsets.UTF_8)
+                    .replaceAll("(\"mobileNumber\"\\s*:\\s*\")[^\"]*(\")", "$1[REDACTED]$2");
+            log.info("Messenger gateway request payload: method={}, payloadBytes={}, body={}", request.getMethod(), body.length, json);
+            return execution.execute(request, body);
+        }).build();
     }
 
     public TurnSms(JdbcTemplate db, Clock clock, boolean enabled, String endpoint, String type, int priority, int ttl) {
@@ -94,7 +101,7 @@ public class TurnSms {
         try {
             var response = client.post().uri(endpoint).headers(headers -> {
                 if (!authValue.isBlank()) headers.set(authHeader, authValue);
-            }).body(payload(id, (String) row.get("MESSAGE_TEXT"), (String) row.get("MOBILE_NUMBER"), priority, ttl, type)).retrieve().toEntity(Map.class);
+            }).body(payload((String) row.get("MESSAGE_TEXT"), (String) row.get("MOBILE_NUMBER"), priority, ttl, type)).retrieve().toEntity(Map.class);
             var body = response.getBody();
             Object sendingStatus = body == null ? null : body.get("sendingStatus");
             String state = "SUCCESS".equals(sendingStatus) ? "ACCEPTED" : "FAILED".equals(sendingStatus) ? "FAILED" : "UNKNOWN";
@@ -136,8 +143,8 @@ public class TurnSms {
         return text.length() > 200 ? text.substring(0, 200) + "..." : text;
     }
 
-    public static Map<String, Object> payload(String id, String text, String mobile, int priority, int ttl, String type) {
-        return Map.of("messageId", id, "messageText", text, "mobileNumber", mobile, "priorityNumber", priority, "ttl", ttl, "messageType", type);
+    public static Map<String, Object> payload(String text, String mobile, int priority, int ttl, String type) {
+        return Map.of("messageText", text, "mobileNumber", mobile, "priorityNumber", priority, "ttl", ttl, "messageType", type);
     }
 
     private void status(String id, String state) {

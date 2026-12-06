@@ -39,11 +39,14 @@ class TurnSmsTest {
    sms.deliver("id");
    assertEquals("Bearer test-only-token",authorization.get());
    assertTrue(captured.get().contains("\"messageType\":\"NOTIFICATION\""));
+   assertFalse(captured.get().contains("\"messageId\""));
    verify(db).update("update sms_outbox set status=?,updated_at=systimestamp where id=?",expectedStatus,"id");
    assertTrue(output.getAll().contains("Messenger gateway request: messageId=id"));
    assertFalse(output.getAll().contains("test-only-token"));
    assertFalse(output.getAll().contains("09123456789"));
-   assertFalse(output.getAll().contains("Notification test"));
+   assertTrue(output.getAll().contains("Messenger gateway request payload: method=POST"));
+   assertTrue(output.getAll().contains("body="+captured.get().replace("09123456789","[REDACTED]")));
+   assertTrue(output.getAll().contains("payloadBytes="+captured.get().getBytes(java.nio.charset.StandardCharsets.UTF_8).length));
    if(providerStatus.equals("HTTP_ERROR")) {
     assertTrue(output.getAll().contains("httpStatus=401"));
     assertTrue(output.getAll().contains("errorCode=AUTH_FAILED"));
@@ -56,7 +59,7 @@ class TurnSmsTest {
    }
   } finally {server.stop(0);}
  }
- @Test void payloadMatchesGatewayContract(){var p=TurnSms.payload("unique-id",TurnSms.message("RQ-42"),"09123456789",5,3,"NOTIFICATION");assertEquals(6,p.size());assertEquals("unique-id",p.get("messageId"));assertEquals("09123456789",p.get("mobileNumber"));assertEquals(5,p.get("priorityNumber"));assertEquals(3,p.get("ttl"));assertEquals("NOTIFICATION",p.get("messageType"));assertTrue(p.get("messageText").toString().contains("RQ-42"));}
+ @Test void payloadMatchesGatewayContract(){var p=TurnSms.payload(TurnSms.message("RQ-42"),"09123456789",5,3,"NOTIFICATION");assertEquals(5,p.size());assertFalse(p.containsKey("messageId"));assertEquals("09123456789",p.get("mobileNumber"));assertEquals(5,p.get("priorityNumber"));assertEquals(3,p.get("ttl"));assertEquals("NOTIFICATION",p.get("messageType"));assertTrue(p.get("messageText").toString().contains("RQ-42"));}
  @Test void disabledSmsDoesNotEnqueueOrSend(){var db=mock(JdbcTemplate.class);var sms=new TurnSms(db,Clock.systemUTC(),false,"http://127.0.0.1:1","NOTIFICATION",5,3);sms.enqueue("id");sms.dispatch();verifyNoInteractions(db);}
  @Test void enqueuingOutsideTransactionFails(){var sms=new TurnSms(mock(JdbcTemplate.class),Clock.systemUTC(),true,"http://127.0.0.1:1","NOTIFICATION",5,3);assertThrows(IllegalStateException.class,()->sms.enqueue("id"));}
  @Test void alreadyClaimedMessageIsNotResent(){var db=mock(JdbcTemplate.class);var sms=new TurnSms(db,Clock.systemUTC(),true,"http://127.0.0.1:1","NOTIFICATION",5,3);sms.deliver("id");verify(db).update("update sms_outbox set status='SENDING',updated_at=systimestamp where id=? and status='PENDING'","id");verifyNoMoreInteractions(db);}

@@ -318,3 +318,6 @@ Before handing off the frontend, verify:
 - Disabling/logging out does not silently free an occupied room.
 
 Keep this business guide and the technical API guide synchronized whenever backend behavior changes.
+
+## Turn SMS addition — 2026-12-06
+Employees can optionally provide mobileNumber during registration or update it through the authenticated mobile-number API. No number means normal queue/SSE behavior without SMS; registration and reservations remain available. On READY, the system queues a Persian reminder containing the ticket label and asks the employee to confirm entry before the deadline. SMS is supplemental: it neither extends the grace period nor proves entry. An accepted gateway request is not a delivery receipt. A delayed message must not enable an action that the current reservation state no longer permits. Phone numbers remain private to the account/admin APIs. No real sample number is assigned to an account automatically.

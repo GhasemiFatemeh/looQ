@@ -8,8 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 import static com.restroom.queue.reservation.QueueStore.time;
 @Service
 public class QueueService {
- private final QueueStore store;private final QueueProperties config;private final Clock clock;private final EventHub events;
- public QueueService(QueueStore s,QueueProperties p,Clock c,EventHub e){store=s;config=p;clock=c;events=e;}
+ private final QueueStore store;private final QueueProperties config;private final Clock clock;private final EventHub events;private final com.restroom.queue.notification.sms.TurnSms sms;
+ public QueueService(QueueStore s,QueueProperties p,Clock c,EventHub e,com.restroom.queue.notification.sms.TurnSms sms){store=s;config=p;clock=c;events=e;this.sms=sms;}
  void event(String name,ReservationView r){events.afterCommit(name,r.userId(),Map.of("reservationId",r.id(),"ticketNumber",r.ticketNumber()));}
  void checkTransition(ReservationView r,String status,boolean maintenance){if(!Types.allowed(Types.ReservationStatus.valueOf(r.status()),Types.ReservationStatus.valueOf(status),maintenance))throw new Failure("INVALID_RESERVATION_STATE",409);}
  void transition(ReservationView r,String status,boolean maintenance){checkTransition(r,status,maintenance);store.jdbc().update("update reservation set status=?,version=version+1 where id=?",status,r.id());}
@@ -27,7 +27,7 @@ public class QueueService {
   }else for(var a:available)if(a.get("RESTROOM_TYPE").equals(r.restroomPreference())){chosen=a;break;}
   if(chosen==null)continue;
   long room=((Number)chosen.get("ID")).longValue();Instant now=clock.instant();checkTransition(r,"READY",false);
-  store.jdbc().update("update reservation set status='READY',version=version+1,restroom_id=?,ready_at=?,expires_at=? where id=?",room,time(now),time(now.plus(config.entryGracePeriod())),r.id());room(room,"RESERVED");available.remove(chosen);event("RESERVATION_READY",r);
+  store.jdbc().update("update reservation set status='READY',version=version+1,restroom_id=?,ready_at=?,expires_at=? where id=?",room,time(now),time(now.plus(config.entryGracePeriod())),r.id());room(room,"RESERVED");available.remove(chosen);event("RESERVATION_READY",r);sms.enqueue(r.id());
  }
  }
  @Transactional public ReservationView create(String user,Types.RestroomPreference preference,int duration){
@@ -47,6 +47,7 @@ public class QueueService {
  @Transactional public ReservationView forceComplete(String actor,String id,boolean vacant,String reason){store.lock();store.admin(actor);if(!vacant)throw new Failure("PHYSICAL_VACANCY_REQUIRED",400);var r=store.get(id);if(!r.status().equals("IN_USE"))throw new Failure("INVALID_RESERVATION_STATE",409);finish(r);audit(actor,"FORCE_COMPLETE",id,reason);return store.get(id);}
  void audit(String actor,String action,String id,String reason){store.jdbc().update("insert into admin_audit values(?,?,?,?,?,?)",UUID.randomUUID().toString(),actor,action,id,reason,time(clock.instant()));}
  @Transactional public void cleanup(){store.lock();var cutoff=time(clock.instant().minus(config.historyRetention()));store.jdbc().update("delete from extension_request where reservation_id in (select id from reservation where status in ('COMPLETED','CANCELED','EXPIRED') and created_at < ?)",cutoff);store.jdbc().update("delete from reservation where status in ('COMPLETED','CANCELED','EXPIRED') and created_at < ?",cutoff);store.jdbc().update("delete from refresh_token where expires_at < ?",time(clock.instant()));}}
+
 
 
 

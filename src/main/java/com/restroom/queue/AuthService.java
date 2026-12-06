@@ -20,7 +20,7 @@ public class AuthService {
  @Transactional public Object register(AuthApi.Register r){
  if(!config.registrationEnabled())throw new Failure("REGISTRATION_DISABLED",403);
  validate(r.password(),r.confirmPassword());String id=UUID.randomUUID().toString();
- try{db.update("insert into app_user(id,first_name,last_name,username,password_hash,email) values(?,?,?,?,?,?)",id,r.firstName(),r.lastName(),normalize(r.username()),passwords.encode(r.password()),r.email());}catch(DuplicateKeyException e){throw new Failure("USERNAME_ALREADY_EXISTS",409);}return me(id);
+ try{db.update("insert into app_user(id,first_name,last_name,username,password_hash,email,mobile_number) values(?,?,?,?,?,?,?)",id,r.firstName(),r.lastName(),normalize(r.username()),passwords.encode(r.password()),r.email(),r.mobileNumber());}catch(DuplicateKeyException e){throw new Failure("USERNAME_ALREADY_EXISTS",409);}return me(id);
  }
  Map<String,Object> user(String id){var rows=db.queryForList("select * from app_user where id=? for update",id);if(rows.isEmpty())throw new Failure("INVALID_CREDENTIALS",401);var u=rows.getFirst();if(((Number)u.get("ENABLED")).intValue()!=1)throw new Failure("ACCOUNT_DISABLED",403);return u;}
  @Transactional public Object login(AuthApi.Login r){var ids=db.queryForList("select id from app_user where lower(trim(username))=?",String.class,normalize(r.username()));if(ids.isEmpty())throw new Failure("INVALID_CREDENTIALS",401);var u=user(ids.getFirst());if(!passwords.matches(r.password(),(String)u.get("PASSWORD_HASH")))throw new Failure("INVALID_CREDENTIALS",401);return tokens(u);}
@@ -29,8 +29,10 @@ public class AuthService {
  @Transactional public void revoke(String id){user(id);db.update("update refresh_token set revoked=1 where user_id=?",id);}
  @Transactional public void change(String id,AuthApi.Change r){var u=user(id);if(!passwords.matches(r.currentPassword(),(String)u.get("PASSWORD_HASH")))throw new Failure("INVALID_PASSWORD",400);validate(r.password(),r.confirmPassword());db.update("update app_user set password_hash=?,token_version=token_version+1 where id=?",passwords.encode(r.password()),id);revoke(id);}
  @Transactional public void disable(String actor,String target){var admin=user(actor);if(!"ADMIN".equals(admin.get("ROLE")))throw new Failure("ACCESS_DENIED",403);user(target);db.update("update app_user set enabled=0,token_version=token_version+1 where id=?",target);db.update("update refresh_token set revoked=1 where user_id=?",target);}
- public Object me(String id){return db.queryForMap("select id,first_name,last_name,username,email,role,enabled from app_user where id=?",id);}
+ public Object me(String id){return db.queryForMap("select id,first_name,last_name,username,email,role,enabled,mobile_number from app_user where id=?",id);}
 }
+
+
 
 
 

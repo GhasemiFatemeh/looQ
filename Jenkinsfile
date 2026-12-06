@@ -9,7 +9,7 @@ pipeline {
   stage('Database viewer setup') { when { expression { params.SETUP_DB_VIEWER } }; steps { sh 'sh tools/db-viewer/setup.sh' } }
   stage('Checkout frontend') { when { expression { !params.OPERATIONS_ONLY } }; steps { dir('frontend') { git branch:'main',credentialsId:'looq-git',url:'http://192.168.16.102:3000/h.sarlak/LooQ.git' } } }
   stage('Frontend build') { when { expression { !params.OPERATIONS_ONLY } }; steps { sh 'sh tools/deploy/build-frontend.sh' } }
-  stage('Backend unit tests') { when { expression { !params.OPERATIONS_ONLY } }; steps { sh 'mvn -B -s maven-settings.xml -Dtest=AuthServiceTest,QueueStateTest,CorsConfigTest test'; sh 'mkdir -p target/unit-reports; cp target/surefire-reports/TEST-com.restroom.queue.AuthServiceTest.xml target/surefire-reports/TEST-com.restroom.queue.QueueStateTest.xml target/surefire-reports/TEST-com.restroom.queue.CorsConfigTest.xml target/unit-reports/' } }
+  stage('Backend unit tests') { when { expression { !params.OPERATIONS_ONLY } }; steps { sh 'mvn -B -s maven-settings.xml -Dtest=AuthServiceTest,QueueStateTest,CorsConfigTest,TurnSmsTest test'; sh 'mkdir -p target/unit-reports; cp target/surefire-reports/TEST-com.restroom.queue.AuthServiceTest.xml target/surefire-reports/TEST-com.restroom.queue.QueueStateTest.xml target/surefire-reports/TEST-com.restroom.queue.CorsConfigTest.xml target/surefire-reports/TEST-com.restroom.queue.TurnSmsTest.xml target/unit-reports/' } }
   stage('Oracle integration tests') { when { expression { !params.OPERATIONS_ONLY } }; environment { RUN_ORACLE_TESTS='true' }; steps { sh 'mvn -B -s maven-settings.xml -Dtest=QueueOracleTest test' } }
   stage('Package frontend and backend') { when { expression { !params.OPERATIONS_ONLY } }; steps { sh 'mvn -B -s maven-settings.xml -DskipTests package'; sh 'jar tf target/queue-1.0.0.jar | grep BOOT-INF/classes/static/index.html' } }
   stage('Deploy single application') { when { expression { !params.OPERATIONS_ONLY } }; steps { sh '''set -eu
@@ -30,6 +30,7 @@ python3 tools/deploy/check-admin-timeout.py
   success { script { if (!params.OPERATIONS_ONLY) { archiveArtifacts artifacts:'target/queue-1.0.0.jar',fingerprint:true } } }
  }
 }
+
 
 
 

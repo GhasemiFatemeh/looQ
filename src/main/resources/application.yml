@@ -33,3 +33,4 @@ app.queue.entry-grace-period: 120s
 app.queue.history-retention: 90d
 app.queue.reminder-before-end: 1m
 
+spring.task.scheduling.pool.size: 4

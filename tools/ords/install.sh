@@ -6,7 +6,7 @@ BASE="$HOME/apps/restroom-queue/ords"
 mkdir -p "$BASE/config" "$BASE/www"
 chmod 700 "$BASE" "$BASE/config"
 . "$HOME/apps/restroom-queue/.env"
-IMAGE=container-registry.oracle.com/database/ords:latest
+IMAGE=${ORDS_IMAGE:-container-registry.oracle.com/database/ords:latest}
 network=$(docker inspect --format='{{range $name,$net := .NetworkSettings.Networks}}{{$name}}{{end}}' restroom-queue-oracle)
 ORDS_BIN=$(docker run --rm --entrypoint /bin/sh "$IMAGE" -c 'command -v ords || find /opt /usr -type f -path "*/bin/ords" 2>/dev/null | head -n 1')
 [ -n "$ORDS_BIN" ]
@@ -75,3 +75,4 @@ docker rm -f looq-ords-check >/dev/null
 curl -fsS http://192.168.16.106:8081/actuator/health
 trap - EXIT
 echo 'PASS: Oracle Database Actions available on 8082; old viewer retained stopped for rollback'
+

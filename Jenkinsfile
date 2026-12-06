@@ -8,10 +8,10 @@ pipeline {
   stage('Frontend build') { steps { sh 'sh tools/deploy/build-frontend.sh' } }
   stage('Backend unit tests') { steps { sh 'mvn -B -s maven-settings.xml -Dtest=AuthServiceTest,QueueStateTest,CorsConfigTest,TurnSmsTest,DataPreservationTest test'; sh 'mkdir -p target/unit-reports; cp target/surefire-reports/TEST-com.restroom.queue.AuthServiceTest.xml target/surefire-reports/TEST-com.restroom.queue.QueueStateTest.xml target/surefire-reports/TEST-com.restroom.queue.CorsConfigTest.xml target/surefire-reports/TEST-com.restroom.queue.TurnSmsTest.xml target/surefire-reports/TEST-com.restroom.queue.DataPreservationTest.xml target/unit-reports/' } }
   stage('Oracle integration tests') { environment { RUN_ORACLE_TESTS='true' }; steps { sh 'mvn -B -s maven-settings.xml -Dtest=QueueOracleTest test' } }
-  stage('Package frontend and backend') { steps { sh 'mvn -B -s maven-settings.xml -DskipTests package'; sh 'jar tf target/queue-1.0.1.jar | grep BOOT-INF/classes/static/index.html' } }
+  stage('Package frontend and backend') { steps { sh 'mvn -B -s maven-settings.xml -DskipTests package'; sh 'jar tf target/queue-1.0.2.jar | grep BOOT-INF/classes/static/index.html' } }
   stage('Deploy single application') { steps { withCredentials([string(credentialsId: 'looq-sms-gateway', variable: 'SMS_GATEWAY_AUTH_HEADER_VALUE')]) { sh '''set -eu
 set +x
-cp target/queue-1.0.1.jar app.jar
+cp target/queue-1.0.2.jar app.jar
 cp tools/deploy/runtime.Dockerfile tools/deploy/server-compose.yml tools/deploy/server-deploy.sh .
 sh server-deploy.sh
 ''' } } }
@@ -25,7 +25,7 @@ python3 tools/deploy/check-admin-timeout.py
  }
  post {
   always { junit allowEmptyResults:true,testResults:'target/unit-reports/*.xml,target/surefire-reports/TEST-com.restroom.queue.QueueOracleTest.xml'; sh 'free -m; df -h /; docker stats --no-stream --format "table {{.Name}}\\t{{.CPUPerc}}\\t{{.MemUsage}}"' }
-  success { archiveArtifacts artifacts:'target/queue-1.0.1.jar',fingerprint:true }
+  success { archiveArtifacts artifacts:'target/queue-1.0.2.jar',fingerprint:true }
  }
 }
 

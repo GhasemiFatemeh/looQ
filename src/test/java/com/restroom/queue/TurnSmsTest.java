@@ -5,10 +5,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import java.time.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class TurnSmsTest {
  @org.junit.jupiter.params.ParameterizedTest
- @org.junit.jupiter.params.provider.CsvSource({"SUCCESS,ACCEPTED","FAILED,FAILED","NONE,UNKNOWN","UNRECOGNIZED,UNKNOWN","EMPTY,UNKNOWN"})
- void sendsNotificationWithConfiguredAuthorization(String providerStatus,String expectedStatus) throws Exception {
+ @org.junit.jupiter.params.provider.CsvSource({"SUCCESS,ACCEPTED","FAILED,FAILED","NONE,UNKNOWN","UNRECOGNIZED,UNKNOWN","EMPTY,UNKNOWN","HTTP_ERROR,FAILED","INVALID_JSON,UNKNOWN"})
+ void sendsNotificationWithConfiguredAuthorization(String providerStatus,String expectedStatus,org.springframework.boot.test.system.CapturedOutput output) throws Exception {
   var server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
   var captured=new java.util.concurrent.atomic.AtomicReference<String>();
   var authorization=new java.util.concurrent.atomic.AtomicReference<String>();
@@ -17,9 +18,12 @@ class TurnSmsTest {
    captured.set(new String(exchange.getRequestBody().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
    if(providerStatus.equals("EMPTY")){exchange.sendResponseHeaders(200,-1);}
    else {
-    byte[] body=("{\"sendingStatus\":\""+providerStatus+"\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    String response=providerStatus.equals("HTTP_ERROR")
+      ? "{\"type\":\"BMI_AUTHORIZATION_ERROR\",\"code\":\"AUTH_FAILED\",\"message\":\"Bearer test-only-token 09123456789 Notification test\\nrejected\"}"
+      : providerStatus.equals("INVALID_JSON") ? "not-json" : "{\"sendingStatus\":\""+providerStatus+"\"}";
+    byte[] body=response.getBytes(java.nio.charset.StandardCharsets.UTF_8);
     exchange.getResponseHeaders().set("Content-Type","application/json");
-    exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);
+    exchange.sendResponseHeaders(providerStatus.equals("HTTP_ERROR")?401:200,body.length);exchange.getResponseBody().write(body);
    }
    exchange.close();
   });
@@ -36,6 +40,20 @@ class TurnSmsTest {
    assertEquals("Bearer test-only-token",authorization.get());
    assertTrue(captured.get().contains("\"messageType\":\"NOTIFICATION\""));
    verify(db).update("update sms_outbox set status=?,updated_at=systimestamp where id=?",expectedStatus,"id");
+   assertTrue(output.getAll().contains("Messenger gateway request: messageId=id"));
+   assertFalse(output.getAll().contains("test-only-token"));
+   assertFalse(output.getAll().contains("09123456789"));
+   assertFalse(output.getAll().contains("Notification test"));
+   if(providerStatus.equals("HTTP_ERROR")) {
+    assertTrue(output.getAll().contains("httpStatus=401"));
+    assertTrue(output.getAll().contains("errorCode=AUTH_FAILED"));
+    assertTrue(output.getAll().contains("[REDACTED]"));
+   } else if(providerStatus.equals("INVALID_JSON")) {
+    assertTrue(output.getAll().contains("Messenger gateway failure:"));
+   } else {
+    assertTrue(output.getAll().contains("httpStatus=200"));
+    assertTrue(output.getAll().contains("outboxStatus="+expectedStatus));
+   }
   } finally {server.stop(0);}
  }
  @Test void payloadMatchesGatewayContract(){var p=TurnSms.payload("unique-id",TurnSms.message("RQ-42"),"09123456789",5,3,"NOTIFICATION");assertEquals(6,p.size());assertEquals("unique-id",p.get("messageId"));assertEquals("09123456789",p.get("mobileNumber"));assertEquals(5,p.get("priorityNumber"));assertEquals(3,p.get("ttl"));assertEquals("NOTIFICATION",p.get("messageType"));assertTrue(p.get("messageText").toString().contains("RQ-42"));}

@@ -1,5 +1,11 @@
 # Restroom Queue API
 
+## Release 1.0.2 (2026-12-06)
+
+Messenger calls now log the message ID and message type before sending, then HTTP status, provider sending status, outbox status, and elapsed time after the response. HTTP failures include sanitized error type, code, and message; other failures include exception and cause types. Tokens, destination numbers, and message text are redacted. Search application logs for `Messenger gateway` to correlate a request with its outcome. Provider acceptance does not confirm delivery to Bale.
+
+This release also includes the parameter-free **Build Now** pipeline and provider `sendingStatus` handling added since 1.0.1. Automatic data deletion remains removed.
+
 ## Release 1.0.1 (2026-12-06)
 
 Queue responses include `firstName`; occupied restroom responses include `occupantFirstName`. Frontend integration changes are documented in [FRONTEND_FIRST_NAME_CHANGES.md](docs/FRONTEND_FIRST_NAME_CHANGES.md).

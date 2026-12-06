@@ -1,9 +1,11 @@
 package com.restroom.queue.notification.sms;
 
 import com.restroom.queue.reservation.QueueStore;
+
 import java.time.*;
 import java.util.*;
 import java.net.http.HttpClient;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -11,46 +13,135 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class TurnSms {
- private final JdbcTemplate db;private final RestClient client;private final boolean enabled;private final String endpoint;private final String type;private final int priority,ttl;private final Clock clock;private final String authHeader,authValue;
- @org.springframework.beans.factory.annotation.Autowired
- public TurnSms(JdbcTemplate db,Clock clock,@Value("${app.sms.enabled:false}") boolean enabled,@Value("${app.sms.endpoint:http://192.168.16.102:8001/sms-gateway-api/resources/messenger/send}") String endpoint,@Value("${app.sms.message-type:NOTIFICATION}") String type,@Value("${app.sms.priority:5}") int priority,@Value("${app.sms.ttl:3}") int ttl,@Value("${app.sms.auth-header-name:Authorization}") String authHeader,@Value("${app.sms.auth-header-value:}") String authValue){
-  this.db=db;this.clock=clock;this.enabled=enabled;this.endpoint=endpoint;this.type=type;this.priority=priority;this.ttl=ttl;this.authHeader=authHeader;this.authValue=authValue;
-  var factory=new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());factory.setReadTimeout(Duration.ofSeconds(5));client=RestClient.builder().requestFactory(factory).build();
- }
- public TurnSms(JdbcTemplate db,Clock clock,boolean enabled,String endpoint,String type,int priority,int ttl){this(db,clock,enabled,endpoint,type,priority,ttl,"Authorization","");}
- public void enqueue(String reservationId){
-  if(!enabled)return;
-  if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SMS enqueue requires queue transaction");
-  var rows=db.queryForList("select r.version,r.ticket_number,u.mobile_number from reservation r join app_user u on u.id=r.user_id where r.id=? and r.status='READY'",reservationId);
-  if(rows.isEmpty())return;var row=rows.getFirst();long version=((Number)row.get("VERSION")).longValue();
-  String id="ready-"+reservationId+"-"+version;
-  String message=message((String)row.get("TICKET_NUMBER"));
-  db.update("insert into sms_outbox(id,reservation_id,ready_version,mobile_number,message_text,status) values(?,?,?,?,?,?)",id,reservationId,version,row.get("MOBILE_NUMBER"),message,row.get("MOBILE_NUMBER")==null?"SKIPPED":"PENDING");
- }
- public static String message(String ticket){return "سامانه LooQ\nنوبت شما با کد "+ticket+" رسیده است. لطفاً پیش از پایان مهلت ورود، به سامانه مراجعه و ورود خود را تأیید کنید.";}
- @Scheduled(fixedDelayString="${app.sms.poll-interval:2s}") public void dispatch(){
-  if(!enabled)return;
-  // An interrupted/in-flight delivery is ambiguous: do not automatically resend it.
-  db.update("update sms_outbox set status='UNKNOWN',updated_at=systimestamp where status='SENDING' and updated_at<systimestamp-interval '1' minute");
-  for(String id:db.queryForList("select id from sms_outbox where status='PENDING' and rownum<=10",String.class))deliver(id);
- }
- public void deliver(String id){
-  if(db.update("update sms_outbox set status='SENDING',updated_at=systimestamp where id=? and status='PENDING'",id)!=1)return;
-  var rows=db.queryForList("select s.mobile_number,s.message_text,s.ready_version,r.status,r.version,r.expires_at,u.enabled from sms_outbox s join reservation r on r.id=s.reservation_id join app_user u on u.id=r.user_id where s.id=?",id);
-  if(rows.isEmpty())return;var row=rows.getFirst();
-  var expiry=db.queryForObject("select r.expires_at from reservation r join sms_outbox s on s.reservation_id=r.id where s.id=?",OffsetDateTime.class,id);
-  if(!"READY".equals(row.get("STATUS"))||((Number)row.get("VERSION")).longValue()!=((Number)row.get("READY_VERSION")).longValue()||expiry==null||!clock.instant().isBefore(expiry.toInstant())){status(id,"EXPIRED");return;}
-  if(((Number)row.get("ENABLED")).intValue()!=1||row.get("MOBILE_NUMBER")==null){status(id,"SKIPPED");return;}
-  try{
-   var response=client.post().uri(endpoint).headers(headers->{if(!authValue.isBlank())headers.set(authHeader,authValue);}).body(payload(id,(String)row.get("MESSAGE_TEXT"),(String)row.get("MOBILE_NUMBER"),priority,ttl,type)).retrieve().body(Map.class);
-   Object sendingStatus=response==null?null:response.get("sendingStatus");
-   status(id,"SUCCESS".equals(sendingStatus)?"ACCEPTED":"FAILED".equals(sendingStatus)?"FAILED":"UNKNOWN");
-  }catch(RestClientResponseException e){status(id,"FAILED");}catch(Exception e){status(id,"UNKNOWN");}
- }
- public static Map<String,Object> payload(String id,String text,String mobile,int priority,int ttl,String type){return Map.of("messageId",id,"messageText",text,"mobileNumber",mobile,"priorityNumber",priority,"ttl",ttl,"messageType",type);}
- private void status(String id,String state){db.update("update sms_outbox set status=?,updated_at=systimestamp where id=?",state,id);}
+    private static final Logger log = LoggerFactory.getLogger(TurnSms.class);
+    private final JdbcTemplate db;
+    private final RestClient client;
+    private final boolean enabled;
+    private final String endpoint;
+    private final String type;
+    private final int priority, ttl;
+    private final Clock clock;
+    private final String authHeader, authValue;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TurnSms(JdbcTemplate db, Clock clock, @Value("${app.sms.enabled:false}") boolean enabled, @Value("${app.sms.endpoint:http://192.168.16.102:8001/sms-gateway-api/resources/messenger/send}") String endpoint, @Value("${app.sms.message-type:NOTIFICATION}") String type, @Value("${app.sms.priority:5}") int priority, @Value("${app.sms.ttl:3}") int ttl, @Value("${app.sms.auth-header-name:Authorization}") String authHeader, @Value("${app.sms.auth-header-value:}") String authValue) {
+        this.db = db;
+        this.clock = clock;
+        this.enabled = enabled;
+        this.endpoint = endpoint;
+        this.type = type;
+        this.priority = priority;
+        this.ttl = ttl;
+        this.authHeader = authHeader;
+        this.authValue = authValue;
+        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        client = RestClient.builder().requestFactory(factory).build();
+    }
+
+    public TurnSms(JdbcTemplate db, Clock clock, boolean enabled, String endpoint, String type, int priority, int ttl) {
+        this(db, clock, enabled, endpoint, type, priority, ttl, "Authorization", "");
+    }
+
+    public void enqueue(String reservationId) {
+        if (!enabled) return;
+        if (!TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("SMS enqueue requires queue transaction");
+        var rows = db.queryForList("select r.version,r.ticket_number,u.mobile_number from reservation r join app_user u on u.id=r.user_id where r.id=? and r.status='READY'", reservationId);
+        if (rows.isEmpty()) return;
+        var row = rows.getFirst();
+        long version = ((Number) row.get("VERSION")).longValue();
+        String id = "ready-" + reservationId + "-" + version;
+        String message = message((String) row.get("TICKET_NUMBER"));
+        db.update("insert into sms_outbox(id,reservation_id,ready_version,mobile_number,message_text,status) values(?,?,?,?,?,?)", id, reservationId, version, row.get("MOBILE_NUMBER"), message, row.get("MOBILE_NUMBER") == null ? "SKIPPED" : "PENDING");
+    }
+
+    public static String message(String ticket) {
+        return "سامانه LooQ\nنوبت شما با کد " + ticket + " رسیده است. لطفاً پیش از پایان مهلت ورود، به سامانه مراجعه و ورود خود را تأیید کنید.";
+    }
+
+    @Scheduled(fixedDelayString = "${app.sms.poll-interval:2s}")
+    public void dispatch() {
+        if (!enabled) return;
+        // An interrupted/in-flight delivery is ambiguous: do not automatically resend it.
+        db.update("update sms_outbox set status='UNKNOWN',updated_at=systimestamp where status='SENDING' and updated_at<systimestamp-interval '1' minute");
+        for (String id : db.queryForList("select id from sms_outbox where status='PENDING' and rownum<=10", String.class))
+            deliver(id);
+    }
+
+    public void deliver(String id) {
+        if (db.update("update sms_outbox set status='SENDING',updated_at=systimestamp where id=? and status='PENDING'", id) != 1)
+            return;
+        var rows = db.queryForList("select s.mobile_number,s.message_text,s.ready_version,r.status,r.version,r.expires_at,u.enabled from sms_outbox s join reservation r on r.id=s.reservation_id join app_user u on u.id=r.user_id where s.id=?", id);
+        if (rows.isEmpty()) return;
+        var row = rows.getFirst();
+        var expiry = db.queryForObject("select r.expires_at from reservation r join sms_outbox s on s.reservation_id=r.id where s.id=?", OffsetDateTime.class, id);
+        if (!"READY".equals(row.get("STATUS")) || ((Number) row.get("VERSION")).longValue() != ((Number) row.get("READY_VERSION")).longValue() || expiry == null || !clock.instant().isBefore(expiry.toInstant())) {
+            status(id, "EXPIRED");
+            return;
+        }
+        if (((Number) row.get("ENABLED")).intValue() != 1 || row.get("MOBILE_NUMBER") == null) {
+            status(id, "SKIPPED");
+            return;
+        }
+        long requestStarted = System.nanoTime();
+        log.info("Messenger gateway request: messageId={}, messageType={}, authConfigured={}", id, type, !authValue.isBlank());
+        try {
+            var response = client.post().uri(endpoint).headers(headers -> {
+                if (!authValue.isBlank()) headers.set(authHeader, authValue);
+            }).body(payload(id, (String) row.get("MESSAGE_TEXT"), (String) row.get("MOBILE_NUMBER"), priority, ttl, type)).retrieve().toEntity(Map.class);
+            var body = response.getBody();
+            Object sendingStatus = body == null ? null : body.get("sendingStatus");
+            String state = "SUCCESS".equals(sendingStatus) ? "ACCEPTED" : "FAILED".equals(sendingStatus) ? "FAILED" : "UNKNOWN";
+            log.info("Messenger gateway response: messageId={}, httpStatus={}, sendingStatus={}, outboxStatus={}, elapsedMs={}",
+                    id, response.getStatusCode().value(), diagnostic(sendingStatus, row), state, elapsedMillis(requestStarted));
+            status(id, state);
+        } catch (RestClientResponseException e) {
+            Map<?, ?> error = null;
+            try { error = e.getResponseBodyAs(Map.class); } catch (Exception ignored) { /* Non-JSON error body. */ }
+            log.warn("Messenger gateway HTTP failure: messageId={}, httpStatus={}, errorType={}, errorCode={}, errorMessage={}, elapsedMs={}",
+                    id, e.getStatusCode().value(), diagnostic(error == null ? null : error.get("type"), row),
+                    diagnostic(error == null ? null : error.get("code"), row),
+                    diagnostic(error == null ? null : error.get("message"), row), elapsedMillis(requestStarted));
+            status(id, "FAILED");
+        } catch (Exception e) {
+            // Exception messages and stack traces can contain the URL or response body.
+            log.warn("Messenger gateway failure: messageId={}, exceptionType={}, causeType={}, elapsedMs={}",
+                    id, e.getClass().getSimpleName(), e.getCause() == null ? "none" : e.getCause().getClass().getSimpleName(), elapsedMillis(requestStarted));
+            status(id, "UNKNOWN");
+        }
+    }
+
+    private static long elapsedMillis(long started) {
+        return (System.nanoTime() - started) / 1_000_000;
+    }
+
+    private String diagnostic(Object value, Map<String, Object> row) {
+        if (!(value instanceof String text)) return "missing";
+        if (!authValue.isBlank()) {
+            text = text.replace(authValue, "[REDACTED]");
+            String token = authValue.replaceFirst("(?i)^Bearer\\s+", "");
+            if (!token.isBlank()) text = text.replace(token, "[REDACTED]");
+        }
+        for (String key : List.of("MOBILE_NUMBER", "MESSAGE_TEXT")) {
+            if (row.get(key) instanceof String sensitive && !sensitive.isBlank())
+                text = text.replace(sensitive, "[REDACTED]");
+        }
+        text = text.replaceAll("[\\r\\n\\t\\p{Cntrl}]", " ");
+        return text.length() > 200 ? text.substring(0, 200) + "..." : text;
+    }
+
+    public static Map<String, Object> payload(String id, String text, String mobile, int priority, int ttl, String type) {
+        return Map.of("messageId", id, "messageText", text, "mobileNumber", mobile, "priorityNumber", priority, "ttl", ttl, "messageType", type);
+    }
+
+    private void status(String id, String state) {
+        db.update("update sms_outbox set status=?,updated_at=systimestamp where id=?", state, id);
+    }
 }
 

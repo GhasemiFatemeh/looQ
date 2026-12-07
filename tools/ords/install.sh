@@ -16,7 +16,8 @@ if [ ! -f "$BASE/.installed" ]; then
  printf '%s\n%s\n' "$ORACLE_ADMIN_PASSWORD" "$pool_password" | docker run --rm -i --user "$(id -u):$(id -g)" --network "$network" -v "$BASE/config:/config" --entrypoint "$ORDS_BIN" "$IMAGE" --config /config install --admin-user SYS --proxy-user --db-hostname restroom-queue-oracle --db-port 1521 --db-servicename FREEPDB1 --feature-sdw true --gateway-mode disabled --log-folder /config/install-logs --password-stdin
  touch "$BASE/.installed"
 fi
-ords config set database.api.enabled false
+# Database Actions requires both Database API and REST-Enabled SQL.
+ords config set database.api.enabled true
 ords config set feature.sdw true
 ords config set restEnabledSql.active true
 ords config set security.verifySSL false

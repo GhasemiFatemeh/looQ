@@ -1,7 +1,5 @@
 package com.restroom.queue.notification.sms;
 
-import com.restroom.queue.reservation.QueueStore;
-
 import java.time.*;
 import java.util.*;
 import java.net.http.HttpClient;
@@ -9,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -16,10 +15,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.client.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class TurnSms {
     private static final Logger log = LoggerFactory.getLogger(TurnSms.class);
+    private final JsonMapper json = JsonMapper.builder().build();
     private final JdbcTemplate db;
     private final RestClient client;
     private final boolean enabled;
@@ -42,13 +43,7 @@ public class TurnSms {
         this.authValue = authValue;
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(5));
-        client = RestClient.builder().requestFactory(factory).requestInterceptor((request, body, execution) -> {
-            // Log the serialized bytes actually sent, with the destination number masked.
-            String json = new String(body, StandardCharsets.UTF_8)
-                    .replaceAll("(\"mobileNumber\"\\s*:\\s*\")[^\"]*(\")", "$1[REDACTED]$2");
-            log.info("Messenger gateway request payload: method={}, payloadBytes={}, body={}", request.getMethod(), body.length, json);
-            return execution.execute(request, body);
-        }).build();
+        client = RestClient.builder().requestFactory(factory).build();
     }
 
     public TurnSms(JdbcTemplate db, Clock clock, boolean enabled, String endpoint, String type, int priority, int ttl) {
@@ -96,31 +91,56 @@ public class TurnSms {
             status(id, "SKIPPED");
             return;
         }
-        long requestStarted = System.nanoTime();
-        log.info("Messenger gateway request: messageId={}, messageType={}, authConfigured={}", id, type, !authValue.isBlank());
+        String result = sendToGateway(id, (String) row.get("MESSAGE_TEXT"), (String) row.get("MOBILE_NUMBER"));
+        log.info("Messenger gateway result: outboxId={}, outboxStatus={}", id, result);
+        status(id, result);
+    }
+
+    private String sendToGateway(String outboxId, String text, String mobile) {
+        long started = System.nanoTime();
         try {
-            var response = client.post().uri(endpoint).headers(headers -> {
-                if (!authValue.isBlank()) headers.set(authHeader, authValue);
-            }).body(payload((String) row.get("MESSAGE_TEXT"), (String) row.get("MOBILE_NUMBER"), priority, ttl, type)).retrieve().toEntity(Map.class);
-            var body = response.getBody();
-            Object sendingStatus = body == null ? null : body.get("sendingStatus");
-            String state = "SUCCESS".equals(sendingStatus) ? "ACCEPTED" : "FAILED".equals(sendingStatus) ? "FAILED" : "UNKNOWN";
-            log.info("Messenger gateway response: messageId={}, httpStatus={}, sendingStatus={}, outboxStatus={}, elapsedMs={}",
-                    id, response.getStatusCode().value(), diagnostic(sendingStatus, row), state, elapsedMillis(requestStarted));
-            status(id, state);
-        } catch (RestClientResponseException e) {
-            Map<?, ?> error = null;
-            try { error = e.getResponseBodyAs(Map.class); } catch (Exception ignored) { /* Non-JSON error body. */ }
-            log.warn("Messenger gateway HTTP failure: messageId={}, httpStatus={}, errorType={}, errorCode={}, errorMessage={}, elapsedMs={}",
-                    id, e.getStatusCode().value(), diagnostic(error == null ? null : error.get("type"), row),
-                    diagnostic(error == null ? null : error.get("code"), row),
-                    diagnostic(error == null ? null : error.get("message"), row), elapsedMillis(requestStarted));
-            status(id, "FAILED");
+            byte[] requestBody = json.writeValueAsBytes(payload(text, mobile, priority, ttl, type));
+            String loggedRequest = new String(requestBody, StandardCharsets.UTF_8).replace(mobile, "[REDACTED]");
+            log.info("Messenger gateway request: outboxId={}, method=POST, url={}, payloadBytes={}, authConfigured={}, body={}",
+                    outboxId, endpoint, requestBody.length, !authValue.isBlank(), safeLog(loggedRequest, mobile));
+
+            return client.post()
+                    .uri(endpoint)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .contentLength(requestBody.length)
+                    .headers(headers -> {
+                        if (!authValue.isBlank()) headers.set(authHeader, authValue);
+                    })
+                    .body(requestBody)
+                    .exchange((request, response) -> {
+                        String responseBody = new String(response.getBody().readAllBytes(), StandardCharsets.UTF_8);
+                        log.info("Messenger gateway response: outboxId={}, httpStatus={}, contentType={}, server={}, elapsedMs={}, body={}",
+                                outboxId, response.getStatusCode().value(), response.getHeaders().getContentType(),
+                                safeLog(response.getHeaders().getFirst("Server"), mobile), elapsedMillis(started), safeLog(responseBody, mobile));
+
+                        if (!response.getStatusCode().is2xxSuccessful()) return "FAILED";
+                        return responseStatus(outboxId, responseBody);
+                    });
         } catch (Exception e) {
-            // Exception messages and stack traces can contain the URL or response body.
-            log.warn("Messenger gateway failure: messageId={}, exceptionType={}, causeType={}, elapsedMs={}",
-                    id, e.getClass().getSimpleName(), e.getCause() == null ? "none" : e.getCause().getClass().getSimpleName(), elapsedMillis(requestStarted));
-            status(id, "UNKNOWN");
+            log.warn("Messenger gateway failure: outboxId={}, exceptionType={}, causeType={}, elapsedMs={}",
+                    outboxId, e.getClass().getSimpleName(), e.getCause() == null ? "none" : e.getCause().getClass().getSimpleName(), elapsedMillis(started));
+            return "UNKNOWN";
+        }
+    }
+
+    private String responseStatus(String outboxId, String responseBody) {
+        if (responseBody.isBlank()) return "UNKNOWN";
+        try {
+            String sendingStatus = json.readTree(responseBody).path("sendingStatus").asText();
+            return switch (sendingStatus) {
+                case "SUCCESS" -> "ACCEPTED";
+                case "FAILED" -> "FAILED";
+                default -> "UNKNOWN";
+            };
+        } catch (Exception e) {
+            log.warn("Messenger gateway invalid JSON response: outboxId={}", outboxId);
+            return "UNKNOWN";
         }
     }
 
@@ -128,19 +148,16 @@ public class TurnSms {
         return (System.nanoTime() - started) / 1_000_000;
     }
 
-    private String diagnostic(Object value, Map<String, Object> row) {
-        if (!(value instanceof String text)) return "missing";
+    private String safeLog(String text, String mobile) {
+        if (text == null) return "";
         if (!authValue.isBlank()) {
             text = text.replace(authValue, "[REDACTED]");
             String token = authValue.replaceFirst("(?i)^Bearer\\s+", "");
             if (!token.isBlank()) text = text.replace(token, "[REDACTED]");
         }
-        for (String key : List.of("MOBILE_NUMBER", "MESSAGE_TEXT")) {
-            if (row.get(key) instanceof String sensitive && !sensitive.isBlank())
-                text = text.replace(sensitive, "[REDACTED]");
-        }
+        if (mobile != null && !mobile.isBlank()) text = text.replace(mobile, "[REDACTED]");
         text = text.replaceAll("[\\r\\n\\t\\p{Cntrl}]", " ");
-        return text.length() > 200 ? text.substring(0, 200) + "..." : text;
+        return text.length() > 4000 ? text.substring(0, 4000) + "...[truncated]" : text;
     }
 
     public static Map<String, Object> payload(String text, String mobile, int priority, int ttl, String type) {

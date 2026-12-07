@@ -5,11 +5,14 @@ services:
     ports:
       - "127.0.0.1:8081:8081"
     environment:
+      # Database connection and signing key
       ORACLE_URL: ${ORACLE_URL:?required}
       ORACLE_USERNAME: ${ORACLE_USERNAME:?required}
       ORACLE_PASSWORD: ${ORACLE_PASSWORD:?required}
       JWT_SECRET: ${JWT_SECRET:?required}
+      # Public registration
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
+      # Turn notification gateway
       APP_SMS_ENABLED: ${APP_SMS_ENABLED:-false}
       APP_SMS_MESSAGE_TYPE: NOTIFICATION
       APP_SMS_AUTH_HEADER_NAME: ${SMS_GATEWAY_AUTH_HEADER_NAME:-Authorization}

@@ -1,8 +1,5 @@
+# Production-only overrides. Shared defaults live in application.yml.
 server:
   error:
     include-message: never
     include-stacktrace: never
-management:
-  endpoint:
-    health:
-      show-details: never

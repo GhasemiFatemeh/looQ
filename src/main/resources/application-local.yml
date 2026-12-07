@@ -1,4 +1,4 @@
-# Supply database and JWT settings through environment variables.
+# Local-only overrides; database and JWT settings still come from the environment.
 logging:
   level:
     com.restroom.queue: INFO

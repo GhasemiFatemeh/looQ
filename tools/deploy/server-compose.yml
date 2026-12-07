@@ -25,8 +25,13 @@ services:
     depends_on:
       oracle:
         condition: service_healthy
-    ports: ["192.168.16.106:8081:8081"]
+    ports:
+      - "192.168.16.106:8081:8081"
+      # Loopback by default; opt into trusted LAN access in the server .env.
+      - "${JAVA_DEBUG_BIND_ADDRESS:-127.0.0.1}:${JAVA_DEBUG_PORT:-5005}:5005"
     environment:
+      # Empty by default. Supply JDWP options only when remote debugging is needed.
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:-}
       # Database connection and signing key
       ORACLE_URL: jdbc:oracle:thin:@//oracle:1521/FREEPDB1
       ORACLE_USERNAME: RESTROOM_QUEUE

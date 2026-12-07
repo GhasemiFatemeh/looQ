@@ -99,6 +99,36 @@ For a direct application run, use the `APP_SMS_AUTH_HEADER_*` names instead.
 The server endpoint can be overridden with `APP_SMS_ENDPOINT`. Compose pins the
 message type to `NOTIFICATION`; change its mapping explicitly if that must change.
 
+## Remote Java debugging
+
+The managed server Compose file supports JDWP on container port `5005`.
+Debugging is disabled by default; the published port defaults to loopback.
+To enable debugging through an SSH tunnel, set these values in
+the private server `.env` and recreate only the API container:
+
+```dotenv
+JAVA_DEBUG_BIND_ADDRESS=127.0.0.1
+JAVA_DEBUG_PORT=5005
+JAVA_TOOL_OPTIONS=-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+```
+
+Open a tunnel from your workstation (use your server SSH account):
+
+```sh
+ssh -N -L 5005:127.0.0.1:5005 backoffice@192.168.16.106
+```
+
+In IntelliJ IDEA, add a **Remote JVM Debug** configuration: attach via socket to
+host `localhost`, port `5005`, using Java 21 and backend sources matching the
+deployed build. `suspend=n` allows normal startup without an attached debugger.
+Use breakpoints that suspend only the current thread when possible: suspending
+all threads also pauses request handling, queue scheduling and health checks.
+
+JDWP has no application login or encryption; keep the loopback binding and use
+the SSH tunnel. To disable it, clear
+`JAVA_TOOL_OPTIONS`, restore `JAVA_DEBUG_BIND_ADDRESS=127.0.0.1`, and recreate the
+API container. The private `.env` settings survive subsequent Jenkins releases.
+
 ## Verification
 
 ```sh

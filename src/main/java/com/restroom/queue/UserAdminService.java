@@ -19,10 +19,38 @@ public class UserAdminService {
   @Transactional
   public Object list(String actor) {
     store.admin(actor);
-    return store
-        .jdbc()
-        .queryForList(
-            "select id,username,first_name,last_name,email,role,enabled,mobile_number,created_at,updated_at from app_user order by created_at");
+    return users(null, null);
+  }
+
+  @Transactional
+  public Object list(String actor, Integer page, Integer size) {
+    store.admin(actor);
+    if (page == null && size == null) return users(null, null);
+    int p = page == null ? 0 : page, n = size == null ? 20 : size;
+    if (p < 0 || n < 1 || n > 100) throw new Failure("INVALID_PAGE", 400);
+    return new ListsApi.Page(
+        users(p, n),
+        p,
+        n,
+        store.jdbc().queryForObject("select count(*) from app_user", Long.class));
+  }
+
+  private List<Map<String, Object>> users(Integer page, Integer size) {
+    String sql =
+        "select id,username,first_name,last_name,email,role,enabled,mobile_number,created_at,updated_at,platform_role from app_user order by created_at,id";
+    var rows =
+        page == null
+            ? store.jdbc().queryForList(sql)
+            : store.jdbc().queryForList(sql + " limit ? offset ?", size, (long) page * size);
+    return rows.stream()
+        .map(
+            row -> {
+              Object platform = row.remove("platform_role");
+              var result = AuthService.publicFields(row);
+              result.put("platformRole", platform);
+              return result;
+            })
+        .toList();
   }
 
   @Transactional
@@ -46,6 +74,8 @@ public class UserAdminService {
     } catch (DuplicateKeyException e) {
       throw new Failure("USERNAME_ALREADY_EXISTS", 409);
     }
+    if (r.role() == AdminApi.Role.ADMIN)
+      store.jdbc().update("update app_user set platform_role='SUPER_ADMIN' where id=?", id);
     return auth.me(id);
   }
 
@@ -58,7 +88,7 @@ public class UserAdminService {
       store
           .jdbc()
           .update(
-              "update app_user set enabled=?,updated_at=systimestamp,token_version=token_version+1 where id=?",
+              "update app_user set enabled=?,updated_at=current_timestamp,token_version=token_version+1 where id=?",
               r.enabled() ? 1 : 0,
               id);
       if (!r.enabled())
@@ -68,14 +98,14 @@ public class UserAdminService {
       store
           .jdbc()
           .update(
-              "update app_user set first_name=?,updated_at=systimestamp where id=?",
+              "update app_user set first_name=?,updated_at=current_timestamp where id=?",
               r.firstName(),
               id);
     if (r.lastName() != null)
       store
           .jdbc()
           .update(
-              "update app_user set last_name=?,updated_at=systimestamp where id=?",
+              "update app_user set last_name=?,updated_at=current_timestamp where id=?",
               r.lastName(),
               id);
     return auth.me(id);
@@ -83,15 +113,21 @@ public class UserAdminService {
 
   @Transactional
   public void bootstrap(String username, String password) {
+    if (!store
+        .jdbc()
+        .queryForList(
+            "select 1 from app_user where lower(trim(username))=?", AuthService.normalize(username))
+        .isEmpty()) return;
     if (store
             .jdbc()
-            .queryForObject("select count(*) from app_user where role='ADMIN'", Integer.class)
+            .queryForObject(
+                "select count(*) from app_user where platform_role='SUPER_ADMIN'", Integer.class)
         > 0) return;
     auth.validate(password, password);
     store
         .jdbc()
         .update(
-            "insert into app_user(id,first_name,last_name,username,password_hash,role) values(?,'Office','Administrator',?,?,'ADMIN')",
+            "insert into app_user(id,first_name,last_name,username,password_hash,role,platform_role) values(?,'Office','Administrator',?,?,'ADMIN','SUPER_ADMIN')",
             UUID.randomUUID().toString(),
             AuthService.normalize(username),
             auth.encodePassword(password));

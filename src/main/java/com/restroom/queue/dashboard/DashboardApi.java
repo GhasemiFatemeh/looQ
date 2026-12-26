@@ -17,8 +17,9 @@ public class DashboardApi {
   }
 
   @GetMapping("/dashboard")
-  public DashboardService.Dashboard dashboard(Authentication user) {
-    return dashboard.dashboard(user.getName());
+  public DashboardService.Dashboard dashboard(
+      Authentication user, @RequestParam(required = false) Long floorId) {
+    return dashboard.dashboard(user.getName(), floorId);
   }
 
   @GetMapping("/restrooms")

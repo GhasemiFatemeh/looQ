@@ -82,6 +82,19 @@ public class AuthService {
     } catch (DuplicateKeyException e) {
       throw new Failure("USERNAME_ALREADY_EXISTS", 409);
     }
+    Long org = r.organizationId();
+    if (r.organizationCode() != null) {
+      var ids =
+          db.queryForList(
+              "select id from organization where code=?",
+              Long.class,
+              Access.code(r.organizationCode()));
+      if (ids.isEmpty() || org != null && !ids.contains(org))
+        throw new Failure("INVALID_ORGANIZATION_CODE", 400);
+      org = ids.getFirst();
+    }
+    if (org != null) new Access(db).request(id, org, r.teamId());
+    else if (r.teamId() != null) throw new Failure("INVALID_MEMBERSHIP", 400);
     return me(id);
   }
 
@@ -157,7 +170,7 @@ public class AuthService {
     if (((Number) r.get("REVOKED")).intValue() != 0)
       throw new Failure("INVALID_REFRESH_TOKEN", 401);
     if (db.queryForObject(
-            "select case when expires_at <= systimestamp then 1 else 0 end from refresh_token where token_hash=?",
+            "select case when expires_at <= current_timestamp then 1 else 0 end from refresh_token where token_hash=?",
             Integer.class,
             h)
         == 1) throw new Failure("REFRESH_TOKEN_EXPIRED", 401);
@@ -187,15 +200,43 @@ public class AuthService {
   @Transactional
   public void disable(String actor, String target) {
     var admin = user(actor);
-    if (!"ADMIN".equals(admin.get("ROLE"))) throw new Failure("ACCESS_DENIED", 403);
+    if (!"SUPER_ADMIN".equals(admin.get("PLATFORM_ROLE"))) throw new Failure("ACCESS_DENIED", 403);
     user(target);
     db.update("update app_user set enabled=0,token_version=token_version+1 where id=?", target);
     db.update("update refresh_token set revoked=1 where user_id=?", target);
   }
 
   public Object me(String id) {
-    return db.queryForMap(
-        "select id,first_name,last_name,username,email,role,enabled,mobile_number from app_user where id=?",
-        id);
+    var result =
+        publicFields(
+            db.queryForMap(
+                "select id,first_name,last_name,username,email,role,enabled,mobile_number from app_user where id=?",
+                id));
+    result.putAll(
+        db.queryForMap(
+            """
+ select m.organization_id "organizationId",o.name "organizationName",m.team_id "teamId",t.name "teamName",t.unit_number "unitNumber",
+ f.id "floorId",f.name "floorName",f.floor_number "floorNumber",m.status "membershipStatus",m.reason "membershipReason",
+ case when m.status='ACTIVE' then 'COMPLETED' when m.status='PENDING' then 'PENDING_APPROVAL' else 'ORGANIZATION_REQUIRED' end "onboardingStatus",
+ u.platform_role "platformRole",u.avatar_svg "avatarSvg"
+ from app_user u left join membership m on m.user_id=u.id left join organization o on o.id=m.organization_id
+ left join team t on t.id=m.team_id left join floor f on f.id=t.floor_id where u.id=?
+ """,
+            id));
+    result.put(
+        "floorAdminFloorIds",
+        db.queryForList(
+            "select floor_id from floor_admin where user_id=? order by floor_id", Long.class, id));
+    result.put(
+        "managedTeamIds",
+        db.queryForList(
+            "select team_id from team_manager where user_id=? order by team_id", Long.class, id));
+    return result;
+  }
+
+  static Map<String, Object> publicFields(Map<String, Object> row) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    row.forEach((key, value) -> result.put(key.toUpperCase(Locale.ROOT), value));
+    return result;
   }
 }

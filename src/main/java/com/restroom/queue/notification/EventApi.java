@@ -21,11 +21,13 @@ public class EventApi {
 
   @Operation(summary = "Authenticated SSE; fetch the dashboard after reconnect or resyncRequired")
   @GetMapping(produces = "text/event-stream")
-  public SseEmitter events(JwtAuthenticationToken user) {
+  public SseEmitter events(
+      JwtAuthenticationToken user, @RequestParam(required = false) Long floorId) {
     return events.subscribe(
         user.getName(),
         user.getToken().getExpiresAt(),
         ((Number) user.getToken().getClaim("ver")).longValue(),
-        dashboard.dashboard(user.getName()));
+        dashboard.dashboard(user.getName(), floorId),
+        floorId == null);
   }
 }

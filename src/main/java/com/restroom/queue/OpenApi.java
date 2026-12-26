@@ -16,9 +16,9 @@ public class OpenApi {
         .info(
             new io.swagger.v3.oas.models.info.Info()
                 .title("Restroom Queue API")
-                .version("1.0.2")
+                .version("1.1.0")
                 .description(
-                    "Two-restroom FIFO queue. Authenticate with login, use Bearer access tokens, and subscribe to fetch-based SSE. All timestamps are UTC. Never send tokens in URLs."))
+                    "Organization and floor scoped FIFO queues. Authenticate with login, use Bearer access tokens, and subscribe to fetch-based SSE. All timestamps are UTC. Never send tokens in URLs."))
         .components(
             new Components()
                 .addSecuritySchemes(
@@ -30,9 +30,76 @@ public class OpenApi {
         .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
   }
 
+  private Schema<?> profile() {
+    var profile = new ObjectSchema();
+    for (String name :
+        List.of(
+            "ID",
+            "FIRST_NAME",
+            "LAST_NAME",
+            "USERNAME",
+            "ROLE",
+            "EMAIL",
+            "MOBILE_NUMBER",
+            "organizationName",
+            "teamName",
+            "floorName",
+            "membershipStatus",
+            "membershipReason",
+            "onboardingStatus",
+            "platformRole",
+            "avatarSvg")) profile.addProperty(name, new StringSchema());
+    for (String name :
+        List.of("organizationId", "floorId", "teamId", "floorNumber", "unitNumber", "ENABLED"))
+      profile.addProperty(name, new IntegerSchema().format("int64"));
+    for (String name : List.of("floorAdminFloorIds", "managedTeamIds"))
+      profile.addProperty(name, new ArraySchema().items(new IntegerSchema().format("int64")));
+    return profile;
+  }
+
   @Bean
   OpenApiCustomizer examples() {
     return api -> {
+      api.getComponents().addSchemas("UserProfile", profile());
+      api.getPaths()
+          .forEach(
+              (path, item) -> {
+                if (Set.of(
+                            "/api/v1/auth/me",
+                            "/api/v1/auth/register",
+                            "/api/v1/auth/me/avatar",
+                            "/api/v1/admin/users",
+                            "/api/v1/admin/users/{id}",
+                            "/api/v1/admin/users/{id}/disable")
+                        .contains(path)
+                    || path.endsWith("/mobile-number")) {
+                  item.readOperationsMap()
+                      .forEach(
+                          (method, op) -> {
+                            if (method == PathItem.HttpMethod.GET
+                                && !path.equals("/api/v1/auth/me")) return;
+                            String status = method == PathItem.HttpMethod.POST ? "201" : "200";
+                            op.getResponses()
+                                .addApiResponse(
+                                    status,
+                                    new ApiResponse()
+                                        .description("Updated user profile")
+                                        .content(
+                                            new Content()
+                                                .addMediaType(
+                                                    "application/json",
+                                                    new MediaType()
+                                                        .schema(
+                                                            new Schema<>()
+                                                                .$ref(
+                                                                    "#/components/schemas/UserProfile")))));
+                          });
+                }
+                if (path.endsWith("/avatar") && item.getPut() != null)
+                  item.getPut()
+                      .getResponses()
+                      .addApiResponse("400", new ApiResponse().description("INVALID_AVATAR"));
+              });
       api.getPaths()
           .forEach(
               (path, item) ->

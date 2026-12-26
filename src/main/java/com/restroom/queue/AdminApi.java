@@ -34,8 +34,11 @@ public class AdminApi {
   }
 
   @GetMapping
-  public Object list(Authentication a) {
-    return users.list(a.getName());
+  public Object list(
+      Authentication a,
+      @RequestParam(required = false) Integer page,
+      @RequestParam(required = false) Integer size) {
+    return users.list(a.getName(), page, size);
   }
 
   @PostMapping

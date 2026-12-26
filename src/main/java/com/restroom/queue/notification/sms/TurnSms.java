@@ -71,13 +71,13 @@ public class TurnSms {
     public void dispatch() {
         if (!enabled) return;
         // An interrupted/in-flight delivery is ambiguous: do not automatically resend it.
-        db.update("update sms_outbox set status='UNKNOWN',updated_at=systimestamp where status='SENDING' and updated_at<systimestamp-interval '1' minute");
-        for (String id : db.queryForList("select id from sms_outbox where status='PENDING' and rownum<=10", String.class))
+        db.update("update sms_outbox set status='UNKNOWN',updated_at=current_timestamp where status='SENDING' and updated_at<current_timestamp-interval '1 minute'");
+        for (String id : db.queryForList("select id from sms_outbox where status='PENDING' order by created_at,id limit 10", String.class))
             deliver(id);
     }
 
     public void deliver(String id) {
-        if (db.update("update sms_outbox set status='SENDING',updated_at=systimestamp where id=? and status='PENDING'", id) != 1)
+        if (db.update("update sms_outbox set status='SENDING',updated_at=current_timestamp where id=? and status='PENDING'", id) != 1)
             return;
         var rows = db.queryForList("select s.mobile_number,s.message_text,s.ready_version,r.status,r.version,r.expires_at,u.enabled from sms_outbox s join reservation r on r.id=s.reservation_id join app_user u on u.id=r.user_id where s.id=?", id);
         if (rows.isEmpty()) return;
@@ -165,7 +165,7 @@ public class TurnSms {
     }
 
     private void status(String id, String state) {
-        db.update("update sms_outbox set status=?,updated_at=systimestamp where id=?", state, id);
+        db.update("update sms_outbox set status=?,updated_at=current_timestamp where id=?", state, id);
     }
 }
 

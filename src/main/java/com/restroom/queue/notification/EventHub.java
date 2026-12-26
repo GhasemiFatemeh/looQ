@@ -12,7 +12,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Component
 public class EventHub {
-  record Client(String user, Instant expiresAt, long version, SseEmitter emitter) {}
+  record Client(
+      String user, long floor, boolean main, Instant expiresAt, long version, SseEmitter emitter) {}
 
   private final Set<Client> clients = ConcurrentHashMap.newKeySet();
   private final AtomicLong ids = new AtomicLong();
@@ -24,10 +25,15 @@ public class EventHub {
     this.clock = clock;
   }
 
-  public SseEmitter subscribe(String user, Instant expiry, long version, Object dashboard) {
+  public SseEmitter subscribe(
+      String user,
+      Instant expiry,
+      long version,
+      com.restroom.queue.dashboard.DashboardService.Dashboard dashboard,
+      boolean main) {
     var emitter =
         new SseEmitter(Math.max(1000, Duration.between(clock.instant(), expiry).toMillis()));
-    var client = new Client(user, expiry, version, emitter);
+    var client = new Client(user, dashboard.floorId(), main, expiry, version, emitter);
     clients.add(client);
     emitter.onCompletion(() -> clients.remove(client));
     emitter.onTimeout(() -> clients.remove(client));
@@ -36,19 +42,30 @@ public class EventHub {
     return emitter;
   }
 
-  public void afterCommit(String name, String user, Object data) {
+  public void afterCommit(String name, String user, long floor, Long team, Object data) {
     if (!TransactionSynchronizationManager.isSynchronizationActive())
       throw new IllegalStateException("Events require a transaction");
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            broadcast(name, user, data);
-            if (!name.equals("DASHBOARD_UPDATED"))
-              broadcast(
-                  "DASHBOARD_UPDATED",
-                  null,
-                  Map.of("resyncRequired", true, "serverTime", clock.instant()));
+            for (var c : clients) {
+              if (user != null && c.main() && user.equals(c.user())) send(c, name, data);
+              if (c.floor() != floor) continue;
+              if (user == null
+                  && team != null
+                  && db.queryForList(
+                          "select 1 from membership where user_id=? and team_id=? and status='ACTIVE'",
+                          c.user(),
+                          team)
+                      .isEmpty()) continue;
+              if (user == null) send(c, name, data);
+              if (!name.equals("DASHBOARD_UPDATED"))
+                send(
+                    c,
+                    "DASHBOARD_UPDATED",
+                    Map.of("resyncRequired", true, "serverTime", clock.instant()));
+            }
           }
         });
   }
@@ -56,10 +73,11 @@ public class EventHub {
   boolean valid(Client c) {
     if (!clock.instant().isBefore(c.expiresAt())) return false;
     return db.queryForObject(
-            "select count(*) from app_user where id=? and enabled=1 and token_version=?",
+            "select count(*) from app_user where id=? and enabled=1 and token_version=? and (platform_role='SUPER_ADMIN' or exists(select 1 from membership m join floor f on f.organization_id=m.organization_id where f.id=? and m.user_id=app_user.id and m.status='ACTIVE'))",
             Integer.class,
             c.user(),
-            c.version())
+            c.version(),
+            c.floor())
         == 1;
   }
 

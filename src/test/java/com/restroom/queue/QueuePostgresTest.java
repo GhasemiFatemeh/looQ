@@ -19,8 +19,8 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 @SpringBootTest
-@EnabledIfEnvironmentVariable(named = "RUN_ORACLE_TESTS", matches = "true")
-class QueueOracleTest {
+@EnabledIfEnvironmentVariable(named = "RUN_POSTGRES_TESTS", matches = "true")
+class QueuePostgresTest {
   static final String password = UUID.randomUUID().toString().replace("-", "");
   static GenericContainer<?> oracle;
   static com.sun.net.httpserver.HttpServer smsGateway;
@@ -62,24 +62,30 @@ class QueueOracleTest {
         "app.sms.endpoint",
         () -> "http://127.0.0.1:" + smsGateway.getAddress().getPort() + "/send");
     r.add("app.sms.poll-interval", () -> "1h");
-    oracle =
-        new GenericContainer<>("ghcr.io/gvenzl/oracle-free:23-slim")
-            .withEnv("ORACLE_PASSWORD", password)
-            .withEnv("APP_USER", "QUEUE_TEST")
-            .withEnv("APP_USER_PASSWORD", password)
-            .withExposedPorts(1521)
-            .waitingFor(
-                Wait.forLogMessage(".*DATABASE IS READY TO USE!.*", 1)
-                    .withStartupTimeout(Duration.ofMinutes(10)));
-    oracle.start();
-    r.add(
-        "spring.datasource.url",
-        () ->
-            "jdbc:oracle:thin:@//"
-                + oracle.getHost()
-                + ":"
-                + oracle.getMappedPort(1521)
-                + "/FREEPDB1");
+    if ("true".equals(System.getenv("LOOQ_DISPOSABLE_PG"))) {
+      String schema = "test_" + UUID.randomUUID().toString().replace("-", "");
+      r.add(
+          "spring.datasource.url",
+          () -> "jdbc:postgresql://127.0.0.1:55439/postgres?currentSchema=" + schema);
+      r.add("spring.flyway.schemas", () -> schema);
+    } else {
+      oracle =
+          new GenericContainer<>("postgres:17-alpine")
+              .withEnv("POSTGRES_PASSWORD", password)
+              .withEnv("POSTGRES_USER", "QUEUE_TEST")
+              .withEnv("POSTGRES_DB", "queue_test")
+              .withExposedPorts(5432)
+              .waitingFor(Wait.forListeningPort().withStartupTimeout(Duration.ofMinutes(10)));
+      oracle.start();
+      r.add(
+          "spring.datasource.url",
+          () ->
+              "jdbc:postgresql://"
+                  + oracle.getHost()
+                  + ":"
+                  + oracle.getMappedPort(5432)
+                  + "/queue_test");
+    }
     r.add("spring.datasource.username", () -> "QUEUE_TEST");
     r.add("spring.datasource.password", () -> password);
     r.add("app.auth.secret", () -> Base64.getEncoder().encodeToString(new byte[48]));
@@ -97,6 +103,8 @@ class QueueOracleTest {
   @BeforeEach
   void clean() {
     smsCalls.set(0);
+    db.update("delete from feedback");
+    db.update("delete from ticket");
     db.update("delete from admin_audit");
     db.update("delete from extension_request");
     db.update("delete from reservation");
@@ -118,12 +126,14 @@ class QueueOracleTest {
         (Map<String, Object>)
             auth.register(
                 new AuthApi.Register("Test", "User", name, "password123", "password123", null));
+    db.update(
+        "insert into membership(user_id,organization_id,status) values(?,1,'ACTIVE')", r.get("ID"));
     return (String) r.get("ID");
   }
 
   String admin() {
     String id = user();
-    db.update("update app_user set role='ADMIN' where id=?", id);
+    db.update("update app_user set role='ADMIN',platform_role='SUPER_ADMIN' where id=?", id);
     return id;
   }
 
@@ -202,7 +212,7 @@ class QueueOracleTest {
     var first = create(a, RestroomPreference.IRANIAN);
     queue.start(a, first.id());
     db.update(
-        "update reservation set estimated_end_at=systimestamp-interval '2' minute where id=?",
+        "update reservation set estimated_end_at=current_timestamp-interval '2 minute' where id=?",
         first.id());
     queue.tick();
     assertEquals("IN_USE", store.get(first.id()).status());
@@ -215,7 +225,7 @@ class QueueOracleTest {
     var first = create(a, RestroomPreference.IRANIAN);
     var next = create(user(), RestroomPreference.IRANIAN);
     db.update(
-        "update reservation set expires_at=systimestamp-interval '1' minute where id=?",
+        "update reservation set expires_at=current_timestamp-interval '1 minute' where id=?",
         first.id());
     assertThrows(Failure.class, () -> queue.start(a, first.id()));
     queue.tick();
@@ -345,7 +355,7 @@ class QueueOracleTest {
         org.springframework.dao.DataIntegrityViolationException.class,
         () ->
             db.update(
-                "insert into reservation(id,ticket_number,user_id,preference,status,queue_sequence,estimated_duration_minutes,created_at) values(?,?,?,'ANY','WAITING',99999,2,systimestamp)",
+                "insert into reservation(id,ticket_number,user_id,preference,status,queue_sequence,estimated_duration_minutes,created_at) values(?,?,?,'ANY','WAITING',99999,2,current_timestamp)",
                 UUID.randomUUID().toString(),
                 "duplicate-user",
                 a));
@@ -354,7 +364,7 @@ class QueueOracleTest {
         org.springframework.dao.DataIntegrityViolationException.class,
         () ->
             db.update(
-                "insert into reservation(id,ticket_number,user_id,restroom_id,preference,status,queue_sequence,estimated_duration_minutes,created_at) values(?,?,?,1,'IRANIAN','READY',99999,2,systimestamp)",
+                "insert into reservation(id,ticket_number,user_id,restroom_id,preference,status,queue_sequence,estimated_duration_minutes,created_at) values(?,?,?,1,'IRANIAN','READY',99999,2,current_timestamp)",
                 UUID.randomUUID().toString(),
                 "duplicate-room",
                 b));
@@ -501,7 +511,8 @@ class QueueOracleTest {
   void expiredTurnDoesNotSendSms() {
     var r = create(userWithMobile(), RestroomPreference.ANY);
     db.update(
-        "update reservation set expires_at=systimestamp-interval '1' minute where id=?", r.id());
+        "update reservation set expires_at=current_timestamp-interval '1 minute' where id=?",
+        r.id());
     sms.dispatch();
     assertEquals(0, smsCalls.get());
     assertEquals(
@@ -552,5 +563,378 @@ class QueueOracleTest {
     String id = user();
     assertNull(
         db.queryForObject("select mobile_number from app_user where id=?", String.class, id));
+  }
+
+  @Autowired OrganizationApi orgs;
+  @Autowired ListsApi lists;
+  @Autowired RestroomApi rooms;
+  @Autowired AvatarApi avatars;
+  @Autowired MobileApi mobile;
+  @Autowired UserAdminService accounts;
+  @Autowired com.restroom.queue.notification.EventApi events;
+
+  org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken actor(
+      String id) {
+    var jwt =
+        org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
+            .header("alg", "none")
+            .subject(id)
+            .expiresAt(Instant.now().plusSeconds(120))
+            .claim("ver", 0)
+            .build();
+    return new org.springframework.security.oauth2.server.resource.authentication
+        .JwtAuthenticationToken(jwt);
+  }
+
+  String pending(Long team) {
+    var result =
+        (Map<?, ?>)
+            auth.register(
+                new AuthApi.Register(
+                    "New",
+                    "Member",
+                    "new" + UUID.randomUUID(),
+                    "password123",
+                    "password123",
+                    null,
+                    null,
+                    1L,
+                    team,
+                    null));
+    return (String) result.get("ID");
+  }
+
+  @Test
+  void membershipAndAssignments() {
+    var root = actor(admin());
+    var floor = actor(user());
+    var manager = actor(user());
+    assertTrue(orgs.admins(root, 1, 1).isEmpty());
+    assertEquals(
+        1, orgs.replace(root, 1, 1, new OrganizationApi.Admins(List.of(floor.getName()))).size());
+    assertThrows(
+        Failure.class,
+        () -> orgs.replace(root, 1, 1, new OrganizationApi.Admins(List.of("missing"))));
+    assertEquals(1, orgs.admins(root, 1, 1).size());
+    var team = (Map<?, ?>) orgs.createTeam(manager, 1, new OrganizationApi.Team("A", 1L, 20));
+    long id = (Long) team.get("id");
+    var profile = (Map<?, ?>) auth.me(manager.getName());
+    assertNull(profile.get("teamId"));
+    assertEquals(List.of(id), profile.get("managedTeamIds"));
+    String p = pending(id), without = pending(null);
+    assertThrows(Failure.class, () -> queue.create(p, RestroomPreference.ANY, 2));
+    assertEquals(2, lists.members(root, 1, null, null, "PENDING", 0, 1).total());
+    assertEquals(1, lists.members(floor, 1, null, null, "PENDING", 0, 1).total());
+    assertThrows(Failure.class, () -> orgs.decide(floor, 1, without, "approve", null));
+    orgs.decide(root, 1, without, "approve", null);
+    orgs.decide(manager, 1, p, "approve", null);
+    assertThrows(Failure.class, () -> orgs.decide(manager, 1, p, "approve", null));
+    assertTrue(orgs.replace(root, 1, 1, new OrganizationApi.Admins(List.of())).isEmpty());
+    assertThrows(
+        Failure.class, () -> queue.maintenance(floor.getName(), 1, RestroomStatus.CLEANING));
+    var first = queue.create(p, RestroomPreference.ANY, 2, 1L, 1L);
+    queue.start(p, first.id());
+    assertEquals(1, lists.reservations(manager, 1L, id, "IN_USE", 0, 1).total());
+    queue.forceComplete(manager.getName(), first.id(), true, "Verified empty");
+  }
+
+  @Test
+  void qrFeedbackAvatarAndCheckout() throws Exception {
+    var root = actor(admin());
+    var owner = actor(user());
+    var next = actor(user());
+    var floor = actor(user());
+    orgs.replace(root, 1, 1, new OrganizationApi.Admins(List.of(floor.getName())));
+    var first = queue.create(owner.getName(), RestroomPreference.ANY, 2, 1L, 1L);
+    queue.start(owner.getName(), first.id());
+    var second = queue.create(next.getName(), RestroomPreference.ANY, 2, 1L, 1L);
+    assertEquals("WAITING", second.status());
+    assertEquals(1L, second.requestedRestroomId());
+    assertEquals(
+        2, rooms.nearest(next, null, null, RestroomPreference.ANY).getFirst().restroomId());
+    String svg = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='5'/></svg>";
+    avatars.save(next, new AvatarApi.Avatar(svg, false));
+    assertNull(dashboard.dashboard(owner.getName()).queueEntries().getFirst().avatarSvg());
+    avatars.save(next, new AvatarApi.Avatar(svg, true));
+    var view = dashboard.dashboard(owner.getName());
+    assertEquals(svg, view.queueEntries().getFirst().avatarSvg());
+    var mapper = new tools.jackson.databind.ObjectMapper();
+    assertFalse(mapper.writeValueAsString(view.restrooms()).contains("avatarSvg"));
+    var initial =
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(events)
+            .build()
+            .perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/events")
+                    .param("floorId", "1")
+                    .principal(owner))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertEquals(1, initial.split("avatarSvg", -1).length - 1);
+    assertTrue(initial.contains("circle"));
+    assertFalse(mapper.writeValueAsString(view.queueEntries()).contains("userId"));
+    db.update("update app_user set first_name=' ' where id=?", next.getName());
+    assertNull(dashboard.dashboard(owner.getName()).queueEntries().getFirst().avatarSvg());
+    db.update("update app_user set first_name='Next' where id=?", next.getName());
+    avatars.delete(next);
+    assertNull(dashboard.dashboard(owner.getName()).queueEntries().getFirst().avatarSvg());
+    assertThrows(
+        Failure.class, () -> queue.forceComplete(next.getName(), first.id(), true, "checked"));
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      Callable<Boolean> action =
+          () -> {
+            try {
+              queue.forceComplete(floor.getName(), first.id(), true, "checked");
+              return true;
+            } catch (Failure e) {
+              return false;
+            }
+          };
+      var one = pool.submit(action);
+      var two = pool.submit(action);
+      assertNotEquals(one.get(), two.get());
+    }
+    assertEquals("READY", store.get(second.id()).status());
+    var feedback = new ListsApi.Feedback(4, List.of("CLEANING"), "ok");
+    assertThrows(Failure.class, () -> lists.submit(next, first.id(), feedback));
+    lists.submit(owner, first.id(), feedback);
+    assertThrows(Failure.class, () -> lists.submit(owner, first.id(), feedback));
+    assertEquals(1, lists.feedback(floor, 1L, 0, 1).total());
+    assertFalse(lists.feedback(floor, 1L, 0, 1).items().getFirst().containsKey("userId"));
+  }
+
+  @Test
+  void sseAndTenantIsolation() throws Exception {
+    var root = actor(admin());
+    var member = actor(user());
+    long otherOrg =
+        (Long)
+            ((Map<?, ?>) orgs.create(root, new OrganizationApi.Organization("Other", "OTHER")))
+                .get("id");
+    long foreign =
+        (Long)
+            ((Map<?, ?>) orgs.createFloor(root, otherOrg, new OrganizationApi.Floor("Other", 2)))
+                .get("id");
+    assertThrows(Failure.class, () -> events.events(member, foreign));
+    long here =
+        (Long)
+            ((Map<?, ?>) orgs.createFloor(root, 1, new OrganizationApi.Floor("Next", 22)))
+                .get("id");
+    var room =
+        (Map<?, ?>)
+            rooms.create(
+                root,
+                1,
+                new RestroomApi.Room(
+                    here, null, "Shared", 8, "left", RestroomType.WESTERN, true, true));
+    long roomId = (Long) room.get("restroomId");
+    assertEquals(here, rooms.get(member, 1, roomId).get("floorId"));
+    assertThrows(
+        Failure.class, () -> queue.create(member.getName(), RestroomPreference.ANY, 2, 1L, roomId));
+    var mvc =
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(events).build();
+    var main =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/events")
+                    .principal(member))
+            .andReturn()
+            .getResponse();
+    var sub =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/events")
+                    .param("floorId", Long.toString(here))
+                    .principal(member))
+            .andReturn()
+            .getResponse();
+    assertTrue(sub.getContentAsString().contains("DASHBOARD_UPDATED"));
+    queue.create(member.getName(), RestroomPreference.ANY, 2, here, roomId);
+    assertTrue(main.getContentAsString().contains("RESERVATION_READY"));
+    assertTrue(sub.getContentAsString().contains("resyncRequired"));
+    assertFalse(sub.getContentAsString().contains("RESERVATION_READY"));
+    db.update("update restroom set enabled=false where id=?", roomId);
+  }
+
+  @Test
+  void platformAndMobile() {
+    var root = actor(admin());
+    String legacy = user();
+    db.update("update app_user set role='ADMIN' where id=?", legacy);
+    assertThrows(
+        Failure.class,
+        () -> mobile.admin(actor(legacy), root.getName(), new MobileApi.Mobile(null)));
+    var profile =
+        (Map<?, ?>)
+            accounts.create(
+                root.getName(),
+                new AdminApi.Create(
+                    "A", "B", "adminnew", "password123", null, AdminApi.Role.ADMIN, true));
+    assertEquals("SUPER_ADMIN", profile.get("platformRole"));
+    assertEquals(
+        "09123456789",
+        ((Map<?, ?>) mobile.admin(root, legacy, new MobileApi.Mobile("09123456789")))
+            .get("MOBILE_NUMBER"));
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void dedicatedAccess() {
+    var root = actor(admin());
+    var manager = actor(user());
+    var outsider = actor(user());
+    long team =
+        (Long)
+            ((Map<?, ?>) orgs.createTeam(manager, 1, new OrganizationApi.Team("Private", 1L, 55)))
+                .get("id");
+    String member = pending(team);
+    orgs.decide(manager, 1, member, "approve", null);
+    long id =
+        (Long)
+            ((Map<?, ?>)
+                    rooms.create(
+                        root,
+                        1,
+                        new RestroomApi.Room(
+                            1L, team, "Dedicated", 55, "near", RestroomType.WESTERN, true, true)))
+                .get("restroomId");
+    assertEquals(
+        id,
+        rooms.nearest(actor(member), null, null, RestroomPreference.ANY).getFirst().restroomId());
+    assertFalse(
+        rooms.nearest(outsider, null, null, RestroomPreference.ANY).stream()
+            .anyMatch(r -> r.restroomId() == id));
+    assertThrows(Failure.class, () -> rooms.get(outsider, 1, id));
+    assertThrows(
+        Failure.class, () -> queue.create(outsider.getName(), RestroomPreference.ANY, 2, 1L, id));
+    queue.create(member, RestroomPreference.ANY, 2, 1L, id);
+    assertFalse(
+        dashboard.dashboard(outsider.getName()).restrooms().stream()
+            .anyMatch(r -> r.restroomId() == id));
+  }
+
+  @Test
+  void migrateExistingRecords() {
+    String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
+    var source = db.getDataSource();
+    org.flywaydb.core.Flyway.configure()
+        .dataSource(source)
+        .schemas(schema)
+        .locations("classpath:db/postgresql")
+        .target("4")
+        .load()
+        .migrate();
+    db.update(
+        "insert into "
+            + schema
+            + ".app_user(id,first_name,last_name,username,password_hash,role) values('old','A','B','legacy','fixture','ADMIN')");
+    db.update(
+        "insert into "
+            + schema
+            + ".reservation(id,ticket_number,user_id,preference,status,queue_sequence,estimated_duration_minutes,created_at) values('r','RQ-0','old','ANY','WAITING',1,5,now())");
+    db.execute("alter table " + schema + ".app_user add avatar_svg text default '<svg/>'");
+    org.flywaydb.core.Flyway.configure()
+        .dataSource(source)
+        .schemas(schema)
+        .locations("classpath:db/postgresql")
+        .load()
+        .migrate();
+    assertEquals(
+        1,
+        db.queryForObject(
+            "select count(*) from "
+                + schema
+                + ".app_user u join "
+                + schema
+                + ".floor_admin a on a.user_id=u.id join "
+                + schema
+                + ".reservation r on r.user_id=u.id and r.floor_id=a.floor_id where u.platform_role='USER' and u.avatar_svg='<svg/>' and not u.avatar_public and r.status='WAITING'",
+            Integer.class));
+  }
+
+  @Test
+  void ticketApproval() {
+    var root = actor(admin());
+    var applicant = actor(pending(null));
+    long id =
+        (Long)
+            ((Map<?, ?>)
+                    orgs.ticket(
+                        applicant, new OrganizationApi.Organization("Test office", "OFFICE")))
+                .get("id");
+    assertEquals(
+        applicant.getName(),
+        lists.tickets(root, "PENDING", 0, 1).items().getFirst().get("requesterUserId"));
+    assertThrows(Failure.class, () -> orgs.resolve(applicant, id, "approve", null));
+    orgs.resolve(root, id, "approve", null);
+    assertEquals("ACTIVE", ((Map<?, ?>) auth.me(applicant.getName())).get("membershipStatus"));
+  }
+
+  @Autowired org.springframework.web.context.WebApplicationContext context;
+
+  @Test
+  void httpContracts() throws Exception {
+    var mvc =
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
+            .build();
+    var api =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                    "/v3/api-docs"))
+            .andReturn()
+            .getResponse();
+    assertEquals(200, api.getStatus());
+    assertTrue(api.getContentAsString().contains("UserProfile"));
+    assertTrue(
+        api.getContentAsString().contains("/api/v1/organizations/{orgId}/floors/{floorId}/admins"));
+    var member = actor(user());
+    var fail =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/api/v1/auth/me/avatar")
+                    .principal(member)
+                    .contentType("application/json")
+                    .content("{\"avatarSvg\":\"<svg onload='x'/>\"}"))
+            .andReturn()
+            .getResponse();
+    assertEquals(400, fail.getStatus());
+    assertTrue(fail.getContentAsString().contains("INVALID_AVATAR"), fail.getContentAsString());
+    var saved =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/api/v1/auth/me/avatar")
+                    .principal(member)
+                    .contentType("application/json")
+                    .content("{\"avatarSvg\":\"<svg/>\"}"))
+            .andReturn()
+            .getResponse();
+    assertEquals(200, saved.getStatus());
+    assertFalse(
+        db.queryForObject(
+            "select avatar_public from app_user where id=?", Boolean.class, member.getName()));
+    for (String mobile : List.of("", "۰۹۱۲۳۴۵۶۷۸۹", "0912345678x")) {
+      var invalid =
+          mvc.perform(
+                  org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                          "/api/v1/auth/me/mobile-number")
+                      .principal(member)
+                      .contentType("application/json")
+                      .content("{\"mobileNumber\":\"" + mobile + "\"}"))
+              .andReturn()
+              .getResponse();
+      assertEquals(400, invalid.getStatus());
+    }
+    var ok =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/api/v1/auth/me/mobile-number")
+                    .principal(member)
+                    .contentType("application/json")
+                    .content("{\"mobileNumber\":null}"))
+            .andReturn()
+            .getResponse();
+    assertEquals(200, ok.getStatus());
+    assertTrue(ok.getContentAsString().contains("MOBILE_NUMBER"));
   }
 }

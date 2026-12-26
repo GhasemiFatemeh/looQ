@@ -22,7 +22,35 @@ public class AuthApi {
       @NotBlank @Size(min = 8, max = 72) String password,
       @NotBlank String confirmPassword,
       @Email @Size(max = 254) String email,
-      @Pattern(regexp = "(?:09[0-9]{9})?") String mobileNumber) {
+      @Pattern(regexp = "09[0-9]{9}") String mobileNumber,
+      Long organizationId,
+      Long teamId,
+      String organizationCode) {
+    public Register {
+      if ("".equals(mobileNumber)) mobileNumber = null;
+    }
+
+    public Register(
+        String firstName,
+        String lastName,
+        String username,
+        String password,
+        String confirmPassword,
+        String email,
+        String mobile) {
+      this(
+          firstName,
+          lastName,
+          username,
+          password,
+          confirmPassword,
+          email,
+          mobile,
+          null,
+          null,
+          null);
+    }
+
     public Register(
         String firstName,
         String lastName,

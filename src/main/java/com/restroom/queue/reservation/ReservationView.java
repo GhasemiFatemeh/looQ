@@ -19,4 +19,8 @@ public record ReservationView(
     Instant completedAt,
     Instant canceledAt,
     Long actualDurationSeconds,
-    long version) {}
+    long version,
+    long organizationId,
+    long floorId,
+    Long requestedRestroomId,
+    Long teamId) {}

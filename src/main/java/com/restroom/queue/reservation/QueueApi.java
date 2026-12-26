@@ -1,6 +1,5 @@
 package com.restroom.queue.reservation;
 
-import com.restroom.queue.dashboard.DashboardService;
 import io.swagger.v3.oas.annotations.*;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -20,19 +19,20 @@ import org.springframework.web.bind.annotation.*;
 public class QueueApi {
   private final QueueService queue;
   private final QueueStore store;
-  private final DashboardService dashboard;
 
-  public QueueApi(QueueService queue, QueueStore store, DashboardService dashboard) {
+  public QueueApi(QueueService queue, QueueStore store) {
     this.queue = queue;
     this.store = store;
-    this.dashboard = dashboard;
   }
 
+  @io.swagger.v3.oas.annotations.media.Schema(name = "ReservationCreate")
   public record Create(
-      @NotNull @io.swagger.v3.oas.annotations.media.Schema(example = "ANY")
+      @io.swagger.v3.oas.annotations.media.Schema(example = "ANY")
           Types.RestroomPreference restroomPreference,
       @Min(1) @io.swagger.v3.oas.annotations.media.Schema(example = "5")
-          int estimatedDurationMinutes) {}
+          int estimatedDurationMinutes,
+      Long floorId,
+      Long restroomId) {}
 
   public record Preference(@NotNull Types.RestroomPreference restroomPreference) {}
 
@@ -45,12 +45,17 @@ public class QueueApi {
   @PostMapping("/reservations")
   @ResponseStatus(HttpStatus.CREATED)
   public ReservationView create(Authentication a, @Valid @RequestBody Create r) {
-    return queue.create(a.getName(), r.restroomPreference(), r.estimatedDurationMinutes());
+    return queue.create(
+        a.getName(),
+        r.restroomPreference(),
+        r.estimatedDurationMinutes(),
+        r.floorId(),
+        r.restroomId());
   }
 
   @GetMapping("/reservations/me/active")
   public ReservationView active(Authentication a) {
-    return dashboard.dashboard(a.getName()).activeReservation();
+    return store.current(a.getName());
   }
 
   @GetMapping("/reservations/{id}")
@@ -96,7 +101,10 @@ public class QueueApi {
     queue.maintenance(a.getName(), id, r.status());
   }
 
-  @PostMapping("/admin/reservations/{id}/force-complete")
+  @PostMapping({
+    "/admin/reservations/{id}/force-complete",
+    "/admin/reservations/{id}/manual-checkout"
+  })
   public ReservationView force(
       Authentication a, @PathVariable String id, @Valid @RequestBody Override r) {
     return queue.forceComplete(a.getName(), id, r.physicalVacancyConfirmed(), r.reason());

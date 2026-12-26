@@ -20,7 +20,7 @@ public class MobileApi {
     this.store = store;
   }
 
-  public record Mobile(@Pattern(regexp = "(?:09[0-9]{9})?") String mobileNumber) {}
+  public record Mobile(@Pattern(regexp = "09[0-9]{9}") String mobileNumber) {}
 
   @PutMapping("/api/v1/auth/me/mobile-number")
   @Transactional
@@ -38,7 +38,9 @@ public class MobileApi {
 
   private Object save(String id, String mobile) {
     if (db.update(
-            "update app_user set mobile_number=?,updated_at=systimestamp where id=?", mobile, id)
+            "update app_user set mobile_number=?,updated_at=current_timestamp where id=?",
+            mobile,
+            id)
         != 1) throw new Failure("USER_NOT_FOUND", 404);
     return auth.me(id);
   }

@@ -24,9 +24,9 @@ class ConfigurationTest {
       }
     }
     environment.setProperty("JWT_SECRET", "test-only-signing-key");
-    environment.setProperty("ORACLE_URL", "jdbc:oracle:thin:@//localhost:1521/FREEPDB1");
-    environment.setProperty("ORACLE_USERNAME", "test-user");
-    environment.setProperty("ORACLE_PASSWORD", "test-password");
+    environment.setProperty("DB_URL", "jdbc:postgresql://localhost:5432/looq");
+    environment.setProperty("DB_USERNAME", "test-user");
+    environment.setProperty("DB_PASSWORD", "test-password");
 
     var binder = Binder.get(environment);
     var auth = binder.bind("app.auth", AuthProperties.class).get();
@@ -50,7 +50,6 @@ class ConfigurationTest {
     assertEquals("validate", environment.getProperty("spring.jpa.hibernate.ddl-auto"));
     assertEquals("never", environment.getProperty("management.endpoint.health.show-details"));
     assertEquals(
-        "jdbc:oracle:thin:@//localhost:1521/FREEPDB1",
-        environment.getProperty("spring.datasource.url"));
+        "jdbc:postgresql://localhost:5432/looq", environment.getProperty("spring.datasource.url"));
   }
 }

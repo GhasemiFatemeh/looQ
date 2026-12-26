@@ -15,11 +15,15 @@ public class QueueStore {
     return db;
   }
 
-  private final com.restroom.queue.restroom.RestroomRepository rooms;
+  private final com.restroom.queue.Access access;
 
-  public QueueStore(JdbcTemplate db, com.restroom.queue.restroom.RestroomRepository rooms) {
+  public com.restroom.queue.Access access() {
+    return access;
+  }
+
+  public QueueStore(JdbcTemplate db, com.restroom.queue.Access access) {
     this.db = db;
-    this.rooms = rooms;
+    this.access = access;
   }
 
   public static Instant instant(ResultSet r, String c) throws SQLException {
@@ -52,10 +56,14 @@ public class QueueStore {
               r.getObject("actual_duration_seconds") == null
                   ? null
                   : r.getLong("actual_duration_seconds"),
-              r.getLong("version"));
+              r.getLong("version"),
+              r.getLong("organization_id"),
+              r.getLong("floor_id"),
+              (Long) r.getObject("requested_restroom_id"),
+              (Long) r.getObject("team_id"));
 
-  public void lock() {
-    rooms.lockAll();
+  public void lock(long floor) {
+    db.queryForMap("select id from floor where id=? for update", floor);
   }
 
   public ReservationView get(String id) {
@@ -70,9 +78,26 @@ public class QueueStore {
         MAPPER);
   }
 
-  public List<ReservationView> waiting() {
+  public List<ReservationView> active(long floor) {
     return db.query(
-        "select * from reservation where status='WAITING' order by queue_sequence", MAPPER);
+        "select * from reservation where floor_id=? and status in ('WAITING','READY','IN_USE') order by queue_sequence",
+        MAPPER,
+        floor);
+  }
+
+  public List<ReservationView> waiting() {
+    return active().stream().filter(r -> r.status().equals("WAITING")).toList();
+  }
+
+  public ReservationView current(String user) {
+    return db
+        .query(
+            "select * from reservation where user_id=? and status in ('WAITING','READY','IN_USE')",
+            MAPPER,
+            user)
+        .stream()
+        .findFirst()
+        .orElse(null);
   }
 
   public ReservationView own(String id, String user) {
@@ -84,7 +109,7 @@ public class QueueStore {
   public void admin(String user) {
     int administrators =
         db.queryForObject(
-            "select count(*) from app_user where id=? and role='ADMIN' and enabled=1",
+            "select count(*) from app_user where id=? and platform_role='SUPER_ADMIN' and enabled=1",
             Integer.class,
             user);
     if (administrators != 1) throw new Failure("ACCESS_DENIED", 403);
@@ -93,6 +118,6 @@ public class QueueStore {
   public long seq(String name) {
     if (!Set.of("ticket_seq", "queue_seq").contains(name))
       throw new IllegalArgumentException("Unknown queue sequence");
-    return db.queryForObject("select " + name + ".nextval from dual", Long.class);
+    return db.queryForObject("select nextval('" + name + "')", Long.class);
   }
 }

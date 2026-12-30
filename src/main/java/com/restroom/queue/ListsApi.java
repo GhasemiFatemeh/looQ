@@ -34,7 +34,7 @@ public class ListsApi {
     return new Page(items, page, size, total);
   }
 
-  private static final org.springframework.jdbc.core.ColumnMapRowMapper ROW =
+  static final org.springframework.jdbc.core.ColumnMapRowMapper ROW =
       new org.springframework.jdbc.core.ColumnMapRowMapper() {
         @Override
         protected Object getColumnValue(java.sql.ResultSet row, int index)
@@ -134,7 +134,7 @@ public class ListsApi {
     s.require(s.root());
     return page(
         """
- select t.id,t.name,t.code,t.status,t.reason,t.created_at "createdAt",u.id "requesterUserId",concat_ws(' ',u.first_name,u.last_name) "requesterName"
+ select t.id,t.name,t.code,t.status,t.reason,t.created_at "createdAt",t.resolved_at "resolvedAt",t.organization_id "organizationId",u.id "requesterUserId",concat_ws(' ',u.first_name,u.last_name) "requesterName"
  from ticket t join app_user u on t.requester_user_id=u.id where (?::text is null or t.status=?)
  """,
         "t.created_at,t.id",
@@ -177,6 +177,21 @@ public class ListsApi {
  from feedback f join reservation r on r.id=f.reservation_id
  where (? or exists(select 1 from floor_admin where floor_id=r.floor_id and user_id=?))
  """;
+
+  @GetMapping("/reservations/{id}/feedback")
+  public Map<String, Object> ownFeedback(Authentication a, @PathVariable String id) {
+    var rows =
+        db.query(
+            """
+ select f.reservation_id "reservationId",f.rating,f.issue_categories "issueCategories",f.comment,f.created_at "createdAt"
+ from feedback f join reservation r on r.id=f.reservation_id where r.id=? and r.user_id=?
+ """,
+            ROW,
+            id,
+            a.getName());
+    if (rows.isEmpty()) throw new Failure("FEEDBACK_NOT_FOUND", 404);
+    return rows.getFirst();
+  }
 
   @GetMapping("/admin/feedback")
   public Page feedback(

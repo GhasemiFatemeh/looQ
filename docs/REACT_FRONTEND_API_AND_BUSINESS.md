@@ -1,5 +1,9 @@
 # LooQ React integration and business rules
 
+[Frontend changes for API 1.2.0 (Persian)](FRONTEND_SYNC_FA.md) · [OpenAPI JSON](looq-openapi.json)
+
+Use GET /restrooms/nearest?grouped=true for available and alternatives. The default response remains an ordered array.
+
 Backend release `5821d67` · React 19 · TypeScript · TanStack Query 5 · Axios
 
 Use this guide to implement the screens and state transitions. [Release API reference](RELEASE_API.md) covers the route inventory. The running service publishes OpenAPI at `/v3/api-docs`. All paths below are relative to `/api/v1`. Include that prefix once in `VITE_API_BASE_URL`.

@@ -868,6 +868,7 @@ class QueuePostgresTest {
         lists.tickets(root, "PENDING", 0, 1).items().getFirst().get("requesterUserId"));
     assertThrows(Failure.class, () -> orgs.resolve(applicant, id, "approve", null));
     orgs.resolve(root, id, "approve", null);
+    assertNotNull(orgs.mine(applicant).getFirst().get("organizationId"));
     assertEquals("ACTIVE", ((Map<?, ?>) auth.me(applicant.getName())).get("membershipStatus"));
   }
 
@@ -885,6 +886,8 @@ class QueuePostgresTest {
             .andReturn()
             .getResponse();
     assertEquals(200, api.getStatus());
+    java.nio.file.Files.write(
+        java.nio.file.Path.of("target", "looq-openapi.json"), api.getContentAsByteArray());
     assertTrue(api.getContentAsString().contains("UserProfile"));
     assertTrue(
         api.getContentAsString().contains("/api/v1/organizations/{orgId}/floors/{floorId}/admins"));
@@ -936,5 +939,228 @@ class QueuePostgresTest {
             .getResponse();
     assertEquals(200, ok.getStatus());
     assertTrue(ok.getContentAsString().contains("MOBILE_NUMBER"));
+  }
+
+  @Test
+  void ownerReadsOnlyOwnTicketAndFeedback() {
+    var root = actor(admin());
+    var owner = actor(user());
+    var other = actor(user());
+    long ticket =
+        (Long)
+            ((Map<?, ?>) orgs.ticket(owner, new OrganizationApi.Organization("North", "NTEST")))
+                .get("id");
+    orgs.resolve(root, ticket, "reject", new OrganizationApi.Decision("Duplicate"));
+    assertTrue(orgs.mine(other).isEmpty());
+    var row = orgs.mine(owner).getFirst();
+    assertEquals("Duplicate", row.get("reason"));
+    assertNotNull(row.get("resolvedAt"));
+    assertNull(row.get("organizationId"));
+    var r = queue.create(owner.getName(), RestroomPreference.ANY, 3);
+    queue.start(owner.getName(), r.id());
+    assertEquals(
+        "RESTROOM_IN_USE",
+        assertThrows(
+                Failure.class,
+                () -> orgs.editFloor(root, 1, 1, new OrganizationApi.FloorPatch(null, null, false)))
+            .getMessage());
+    queue.complete(owner.getName(), r.id());
+    assertEquals(404, assertThrows(Failure.class, () -> lists.ownFeedback(owner, r.id())).status);
+    lists.submit(owner, r.id(), new ListsApi.Feedback(5, List.of("OTHER"), "Good"));
+    var value = lists.ownFeedback(owner, r.id());
+    assertEquals(5, value.get("rating"));
+    assertNotNull(value.get("createdAt"));
+    assertEquals(404, assertThrows(Failure.class, () -> lists.ownFeedback(other, r.id())).status);
+  }
+
+  @Test
+  void scopeAndDirectoryChanges() {
+    var root = actor(admin());
+    var manager = actor(user());
+    var outsider = actor(user());
+    long team =
+        (Long)
+            ((Map<?, ?>) orgs.createTeam(manager, 1, new OrganizationApi.Team("North", 1L, 210)))
+                .get("id");
+    orgs.createTeam(manager, 1, new OrganizationApi.Team("South", 1L, 211));
+    var patch = new OrganizationApi.TeamPatch("Renamed", 212, false);
+    assertEquals(
+        403, assertThrows(Failure.class, () -> orgs.editTeam(outsider, 1, team, patch)).status);
+    assertEquals(
+        "DUPLICATE_UNIT_NUMBER",
+        assertThrows(
+                Failure.class,
+                () ->
+                    orgs.editTeam(manager, 1, team, new OrganizationApi.TeamPatch(null, 211, null)))
+            .getMessage());
+    assertEquals(false, orgs.editTeam(manager, 1, team, patch).get("enabled"));
+    assertEquals(212, orgs.team(manager, 1, team).get("unitNumber"));
+    assertEquals(manager.getName(), orgs.team(manager, 1, team).get("managerUserId"));
+    assertThrows(Failure.class, () -> pending(team));
+    assertThrows(
+        Failure.class,
+        () -> orgs.editFloor(manager, 1, 1, new OrganizationApi.FloorPatch(null, null, false)));
+    var page = (ListsApi.Page) accounts.list(root.getName(), 0, 100);
+    var row =
+        page.items().stream()
+            .filter(x -> x.get("ID").equals(manager.getName()))
+            .findFirst()
+            .orElseThrow();
+    assertEquals("ACTIVE", row.get("membershipStatus"));
+    assertEquals("Legacy", row.get("organizationName"));
+    assertEquals(1, row.get("ENABLED"));
+    assertTrue(Arrays.asList((Object[]) row.get("managedTeamIds")).contains(team));
+  }
+
+  @Test
+  void disabledFloorAndOrganization() throws Exception {
+    var root = actor(admin());
+    var member = actor(user());
+    long f =
+        (Long)
+            ((Map<?, ?>) orgs.createFloor(root, 1, new OrganizationApi.Floor("Test", 44)))
+                .get("id");
+    var room =
+        (Map<?, ?>)
+            rooms.create(
+                root,
+                1,
+                new RestroomApi.Room(f, null, "Test", 10, null, RestroomType.WESTERN, true, true));
+    assertEquals(
+        "DUPLICATE_FLOOR_NUMBER",
+        assertThrows(
+                Failure.class,
+                () -> orgs.editFloor(root, 1, f, new OrganizationApi.FloorPatch(null, 1, null)))
+            .getMessage());
+    orgs.editFloor(root, 1, f, new OrganizationApi.FloorPatch(null, null, false));
+    assertThrows(
+        Failure.class,
+        () ->
+            queue.create(
+                member.getName(), RestroomPreference.ANY, 3, f, (Long) room.get("restroomId")));
+    assertTrue(
+        rooms.nearest(member, null, null, RestroomPreference.ANY).stream()
+            .noneMatch(r -> r.floorId() == f));
+    assertThrows(Failure.class, () -> events.events(member, f));
+    long org =
+        (Long)
+            ((Map<?, ?>)
+                    orgs.create(
+                        root, new OrganizationApi.Organization("SearchTest", "SEARCH_TEST")))
+                .get("id");
+    var patch = new OrganizationApi.OrganizationPatch();
+    patch.setDescription("Description");
+    orgs.editOrg(root, org, patch);
+    var rename = new OrganizationApi.OrganizationPatch();
+    rename.name = "Renamed";
+    assertEquals("Description", orgs.editOrg(root, org, rename).get("description"));
+    rename.setDescription(null);
+    rename.enabled = false;
+    assertNull(orgs.editOrg(root, org, rename).get("description"));
+    assertTrue(orgs.organizations(member, "SEARCH_TEST").isEmpty());
+    assertEquals(1, orgs.organizations(root, "SEARCH_TEST").size());
+    assertThrows(
+        Failure.class, () -> orgs.join(actor(pending(null)), org, new OrganizationApi.Join(null)));
+  }
+
+  @Test
+  void groupedAndLegacyNearest() throws Exception {
+    var mvc =
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
+            .build();
+    var member = actor(user());
+    queue.create(member.getName(), RestroomPreference.ANY, 2, 1L, 1L);
+    var mapper = new tools.jackson.databind.ObjectMapper();
+    for (boolean grouped : List.of(true, false)) {
+      var resp =
+          mvc.perform(
+                  org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                          "/api/v1/restrooms/nearest")
+                      .param("grouped", String.valueOf(grouped))
+                      .param("floorId", "1")
+                      .principal(member))
+              .andReturn()
+              .getResponse();
+      assertEquals(200, resp.getStatus(), resp.getContentAsString());
+      var json = mapper.readTree(resp.getContentAsString());
+      if (grouped) {
+        assertEquals(1, json.get("sourceFloorId").asInt());
+        assertTrue(json.get("available").get(0).get("sameFloor").asBoolean());
+        assertEquals(1, json.get("alternatives").get(0).get("restroomId").asInt());
+      } else assertTrue(json.isArray());
+    }
+  }
+
+  @Test
+  void directoryHttpAndRootWithoutMembership() throws Exception {
+    var mvc =
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
+            .build();
+    var root = actor(admin());
+    var profile =
+        (Map<?, ?>)
+            accounts.create(
+                root.getName(),
+                new AdminApi.Create(
+                    "Global", "User", "rootSync", "password123", null, AdminApi.Role.ADMIN, true));
+    var global = actor((String) profile.get("ID"));
+    assertNull(profile.get("organizationId"));
+    assertEquals(1, dashboard.dashboard(global.getName(), 1L).floorId());
+    assertNotNull(events.events(global, 1L));
+    assertFalse(rooms.nearest(global, 1L, null, RestroomPreference.ANY).isEmpty());
+    long id =
+        (Long)
+            ((Map<?, ?>)
+                    orgs.create(global, new OrganizationApi.Organization("No floors", "NOFLOORS")))
+                .get("id");
+    orgs.join(global, id, new OrganizationApi.Join(null));
+    assertEquals("PENDING", ((Map<?, ?>) auth.me(global.getName())).get("membershipStatus"));
+    for (String value : List.of("\"New description\"", "null")) {
+      var response =
+          mvc.perform(
+                  org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                          "/api/v1/admin/organizations/" + id)
+                      .principal(global)
+                      .contentType("application/json")
+                      .content("{\"description\":" + value + "}"))
+              .andReturn()
+              .getResponse();
+      assertEquals(200, response.getStatus(), response.getContentAsString());
+      assertTrue(response.getContentAsString().contains("\"description\":" + value));
+    }
+    var member = actor(user());
+    long team =
+        (Long)
+            ((Map<?, ?>) orgs.createTeam(member, 1, new OrganizationApi.Team("Directory", 1L, 379)))
+                .get("id");
+    var resp =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/organizations/1/teams")
+                    .principal(member))
+            .andReturn()
+            .getResponse();
+    assertEquals(200, resp.getStatus());
+    assertTrue(resp.getContentAsString().contains(member.getName()));
+    var patch =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                        "/api/v1/organizations/1/teams/" + team)
+                    .principal(member)
+                    .contentType("application/json")
+                    .content("{\"unitNumber\":380}"))
+            .andReturn()
+            .getResponse();
+    assertEquals(200, patch.getStatus());
+    assertTrue(patch.getContentAsString().contains("\"unitNumber\":380"));
+    var absent =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/reservations/missing/feedback")
+                    .principal(member))
+            .andReturn()
+            .getResponse();
+    assertEquals(404, absent.getStatus());
+    assertTrue(absent.getContentAsString().contains("FEEDBACK_NOT_FOUND"));
   }
 }

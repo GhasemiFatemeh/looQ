@@ -46,12 +46,12 @@ public class Access {
     var rows =
         db.query(
             """
- select u.platform_role,m.organization_id,m.team_id,t.unit_number,
- coalesce(t.floor_id,(select id from floor where organization_id=m.organization_id order by floor_number limit 1)) home,
+ select u.platform_role,m.organization_id,t.id,t.unit_number,
+ coalesce(t.floor_id,(select id from enabled_floor where organization_id=m.organization_id order by floor_number limit 1)) home,
  array(select floor_id from floor_admin where user_id=m.user_id order by floor_id) floors,
  array(select team_id from team_manager where user_id=m.user_id order by team_id) teams
  from app_user u left join membership m on u.id=m.user_id and m.status='ACTIVE'
- left join team t on t.id=m.team_id where u.id=? and u.enabled=1
+ left join enabled_team t on t.id=m.team_id where u.id=? and u.enabled=1
  """,
             (r, n) ->
                 new Scope(
@@ -72,10 +72,11 @@ public class Access {
 
   public Floor floor(Scope s, Long requested) {
     Long id = requested == null ? s.home() : requested;
-    if (id == null && s.root()) id = db.queryForObject("select min(id) from floor", Long.class);
+    if (id == null && s.root())
+      id = db.queryForObject("select min(id) from enabled_floor", Long.class);
     var rows =
         db.query(
-            "select id,organization_id,name,floor_number from floor where id=?",
+            "select id,organization_id,name,floor_number from enabled_floor where id=?",
             (r, n) -> new Floor(r.getLong(1), r.getLong(2), r.getString(3), r.getInt(4)),
             id);
     if (rows.isEmpty()) throw new Failure("FLOOR_NOT_FOUND", 404);
@@ -95,7 +96,7 @@ public class Access {
     if (db.update(
             """
  insert into membership(user_id,organization_id,team_id,status)
- select ?,id,?,'PENDING' from organization where id=? and (?::bigint is null or exists(select 1 from team where organization_id=? and id=?))
+ select ?,id,?,'PENDING' from organization where id=? and enabled and (?::bigint is null or exists(select 1 from enabled_team where organization_id=? and id=?))
  on conflict(user_id) do update set organization_id=excluded.organization_id,team_id=excluded.team_id,status='PENDING',requested_at=now(),reason=null where membership.status<>'ACTIVE'
  """,
             id,

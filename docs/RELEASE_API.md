@@ -1,5 +1,9 @@
 # LooQ organization API
 
+[Frontend changes for API 1.2.0 (Persian)](FRONTEND_SYNC_FA.md) · [OpenAPI JSON](looq-openapi.json)
+
+Use GET /restrooms/nearest?grouped=true for available and alternatives. The default response remains an ordered array.
+
 Paths are relative to `/api/v1`. See `/v3/api-docs` for generated OpenAPI. Use bearer authentication as described in [the API guide](FRONTEND_API_GUIDE.md). Existing auth, refresh, password, extension, reservation lookup and preference calls retain their methods. Organization, floor, team, ticket and restroom IDs are numbers. User and reservation IDs are strings.
 
 ## Registration and profile

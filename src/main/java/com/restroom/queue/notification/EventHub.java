@@ -55,7 +55,7 @@ public class EventHub {
               if (user == null
                   && team != null
                   && db.queryForList(
-                          "select 1 from membership where user_id=? and team_id=? and status='ACTIVE'",
+                          "select 1 from membership m join enabled_team t on t.id=m.team_id where m.user_id=? and m.team_id=? and status='ACTIVE'",
                           c.user(),
                           team)
                       .isEmpty()) continue;
@@ -73,7 +73,7 @@ public class EventHub {
   boolean valid(Client c) {
     if (!clock.instant().isBefore(c.expiresAt())) return false;
     return db.queryForObject(
-            "select count(*) from app_user where id=? and enabled=1 and token_version=? and (platform_role='SUPER_ADMIN' or exists(select 1 from membership m join floor f on f.organization_id=m.organization_id where f.id=? and m.user_id=app_user.id and m.status='ACTIVE'))",
+            "select count(*) from app_user where id=? and enabled=1 and token_version=? and (platform_role='SUPER_ADMIN' or exists(select 1 from membership m join enabled_floor f on f.organization_id=m.organization_id where f.id=? and m.user_id=app_user.id and m.status='ACTIVE'))",
             Integer.class,
             c.user(),
             c.version(),

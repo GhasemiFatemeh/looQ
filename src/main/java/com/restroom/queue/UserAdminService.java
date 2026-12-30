@@ -37,20 +37,18 @@ public class UserAdminService {
 
   private List<Map<String, Object>> users(Integer page, Integer size) {
     String sql =
-        "select id,username,first_name,last_name,email,role,enabled,mobile_number,created_at,updated_at,platform_role from app_user order by created_at,id";
-    var rows =
-        page == null
-            ? store.jdbc().queryForList(sql)
-            : store.jdbc().queryForList(sql + " limit ? offset ?", size, (long) page * size);
-    return rows.stream()
-        .map(
-            row -> {
-              Object platform = row.remove("platform_role");
-              var result = AuthService.publicFields(row);
-              result.put("platformRole", platform);
-              return result;
-            })
-        .toList();
+        """
+ select u.id "ID",u.username "USERNAME",u.first_name "FIRST_NAME",u.last_name "LAST_NAME",u.email "EMAIL",
+ u.role "ROLE",u.enabled "ENABLED",u.mobile_number "MOBILE_NUMBER",u.created_at "CREATED_AT",u.updated_at "UPDATED_AT",
+ u.platform_role "platformRole",m.status "membershipStatus",o.name "organizationName",t.name "teamName",
+ array(select floor_id from floor_admin where user_id=u.id order by floor_id) "floorAdminFloorIds",
+ array(select team_id from team_manager where user_id=u.id order by team_id) "managedTeamIds"
+ from app_user u left join membership m on m.user_id=u.id left join organization o on o.id=m.organization_id
+ left join team t on t.id=m.team_id order by u.created_at,u.id
+ """;
+    return page == null
+        ? store.jdbc().query(sql, ListsApi.ROW)
+        : store.jdbc().query(sql + " limit ? offset ?", ListsApi.ROW, size, (long) page * size);
   }
 
   @Transactional

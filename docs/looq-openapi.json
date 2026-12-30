@@ -1,0 +1,4310 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Restroom Queue API",
+    "description": "Organization and floor scoped FIFO queues. Authenticate with login, use Bearer access tokens, and subscribe to fetch-based SSE. All timestamps are UTC. Never send tokens in URLs.",
+    "version": "1.2.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost",
+      "description": "Generated server url"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Queue and reservations",
+      "description": "FIFO restroom allocation, explicit entry/exit, dashboard and real-time notifications"
+    }
+  ],
+  "paths": {
+    "/api/v1/organizations/{orgId}/restrooms/{restroomId}": {
+      "get": {
+        "tags": [
+          "restroom-api"
+        ],
+        "summary": "{restroomId}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "restroomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "restroom-api"
+        ],
+        "summary": "{restroomId}",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "restroomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Room"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/floors/{floorId}/admins": {
+      "get": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "admins",
+        "operationId": "admins",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Admin"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "admins",
+        "operationId": "replace",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Admins"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Admin"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me/mobile-number": {
+      "put": {
+        "tags": [
+          "mobile-api"
+        ],
+        "summary": "mobile number",
+        "operationId": "own",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mobile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me/avatar": {
+      "get": {
+        "tags": [
+          "avatar-api"
+        ],
+        "summary": "avatar",
+        "operationId": "avatar",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "avatar-api"
+        ],
+        "summary": "Save avatar. Confirm to make it visible beside your first name in floor queues.",
+        "operationId": "save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Avatar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_AVATAR"
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "avatar-api"
+        ],
+        "summary": "avatar",
+        "operationId": "delete",
+        "responses": {
+          "200": {
+            "description": "Updated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/change-password": {
+      "put": {
+        "tags": [
+          "auth-api"
+        ],
+        "summary": "change password",
+        "operationId": "change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/mobile-number": {
+      "put": {
+        "tags": [
+          "mobile-api"
+        ],
+        "summary": "mobile number",
+        "operationId": "admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mobile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/disable": {
+      "put": {
+        "tags": [
+          "admin-api"
+        ],
+        "summary": "disable",
+        "operationId": "disable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tickets": {
+      "post": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "tickets",
+        "operationId": "ticket",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Organization"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations": {
+      "post": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "Reserve a restroom or join the FIFO queue",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}/start": {
+      "post": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "Confirm physical entry before the READY deadline",
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}/feedback": {
+      "get": {
+        "tags": [
+          "lists-api"
+        ],
+        "summary": "feedback",
+        "operationId": "ownFeedback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnFeedback"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "lists-api"
+        ],
+        "summary": "feedback",
+        "operationId": "submit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Feedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}/extend": {
+      "post": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "Extend estimated duration once per Idempotency-Key",
+        "operationId": "extend",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}/complete": {
+      "post": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "Confirm exit and atomically promote the next eligible ticket",
+        "operationId": "complete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "cancel",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations": {
+      "get": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "organizations",
+        "operationId": "organizations",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrganizationInfo"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "organizations",
+        "operationId": "create_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Organization"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/teams": {
+      "get": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "teams",
+        "operationId": "teams",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "floorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TeamInfo"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "teams",
+        "operationId": "createTeam",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Team"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/restrooms": {
+      "get": {
+        "tags": [
+          "restroom-api"
+        ],
+        "summary": "restrooms",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "floorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "restroom-api"
+        ],
+        "summary": "restrooms",
+        "operationId": "create_2",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Room"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/members": {
+      "get": {
+        "tags": [
+          "lists-api"
+        ],
+        "summary": "members",
+        "operationId": "members",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "floorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "teamId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "members",
+        "operationId": "join",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Join"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/members/{userId}/{decision}": {
+      "post": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "{decision}",
+        "operationId": "decide",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "decision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/floors": {
+      "get": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "floors",
+        "operationId": "floors",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FloorInfo"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "floors",
+        "operationId": "createFloor",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Floor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "auth-api"
+        ],
+        "summary": "register",
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Register"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Updated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "auth-api"
+        ],
+        "summary": "refresh",
+        "operationId": "refresh",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Refresh"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "auth-api"
+        ],
+        "summary": "logout",
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth-api"
+        ],
+        "summary": "login",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "admin-api"
+        ],
+        "summary": "users",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-api"
+        ],
+        "summary": "users",
+        "operationId": "create_3",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Create"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Updated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tickets/{id}/{decision}": {
+      "post": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "{decision}",
+        "operationId": "resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "decision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reservations/{id}/force-complete": {
+      "post": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "force complete",
+        "operationId": "force",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Override"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reservations/{id}/manual-checkout": {
+      "post": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "manual checkout",
+        "operationId": "force_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Override"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}/preference": {
+      "patch": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "preference",
+        "operationId": "preference",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preference"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/teams/{teamId}": {
+      "get": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "{teamId}",
+        "operationId": "team",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInfo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "{teamId}",
+        "operationId": "editTeam",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInfo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/restrooms/{restroomId}/status": {
+      "patch": {
+        "tags": [
+          "restroom-api"
+        ],
+        "summary": "status",
+        "operationId": "status",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "restroomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Maintenance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/floors/{floorId}": {
+      "patch": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "{floorId}",
+        "operationId": "editFloor",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FloorPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorInfo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "patch": {
+        "tags": [
+          "admin-api"
+        ],
+        "summary": "{id}",
+        "operationId": "patch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/restrooms/{id}/status": {
+      "patch": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "status",
+        "operationId": "maintenance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Maintenance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/organizations/{orgId}": {
+      "patch": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "{orgId}",
+        "operationId": "editOrg",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationInfo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tickets/me": {
+      "get": {
+        "tags": [
+          "organization-api"
+        ],
+        "summary": "me",
+        "operationId": "mine",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TicketInfo"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restrooms": {
+      "get": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "restrooms",
+        "operationId": "restrooms",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoomView"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restrooms/{id}": {
+      "get": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "{id}",
+        "operationId": "room",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restrooms/{id}/queue": {
+      "get": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "queue",
+        "operationId": "roomQueue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QueueEntry"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restrooms/nearest": {
+      "get": {
+        "tags": [
+          "restroom-api"
+        ],
+        "summary": "Ordered room array by default. Set grouped=true for serverTime, sourceFloorId, sourceUnitNumber, available and alternatives.",
+        "operationId": "findNearest",
+        "parameters": [
+          {
+            "name": "grouped",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "floorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "locationNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "restroomPreference",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ANY",
+              "enum": [
+                "IRANIAN",
+                "WESTERN",
+                "ANY"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ordered array or grouped result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Recommendation"
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/Nearest"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}": {
+      "get": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "{id}",
+        "operationId": "get_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/me/active": {
+      "get": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "active",
+        "operationId": "active",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "Authenticated SSE; fetch the dashboard after reconnect or resyncRequired",
+        "operationId": "events",
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "tags": [
+          "Queue and reservations"
+        ],
+        "summary": "dashboard",
+        "operationId": "dashboard",
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "auth-api"
+        ],
+        "summary": "me",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "Updated user profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tickets": {
+      "get": {
+        "tags": [
+          "lists-api"
+        ],
+        "summary": "tickets",
+        "operationId": "tickets",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reservations": {
+      "get": {
+        "tags": [
+          "lists-api"
+        ],
+        "summary": "reservations",
+        "operationId": "reservations",
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "teamId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "IN_USE"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/feedback": {
+      "get": {
+        "tags": [
+          "lists-api"
+        ],
+        "summary": "feedback",
+        "operationId": "feedback",
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/feedback/{id}": {
+      "get": {
+        "tags": [
+          "lists-api"
+        ],
+        "summary": "{id}",
+        "operationId": "feedbackById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business error or validation failure; code identifies the business rule",
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "status": 409,
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "code": "INVALID_RESERVATION_STATE",
+                  "detail": "INVALID_RESERVATION_STATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Room": {
+        "type": "object",
+        "properties": {
+          "floorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "teamId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "locationNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "locationDescription": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "restroomType": {
+            "type": "string",
+            "enum": [
+              "IRANIAN",
+              "WESTERN"
+            ]
+          },
+          "accessible": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "floorId",
+          "locationNumber",
+          "name",
+          "restroomType"
+        ]
+      },
+      "Admins": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "userIds"
+        ]
+      },
+      "Admin": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "Mobile": {
+        "type": "object",
+        "properties": {
+          "mobileNumber": {
+            "type": "string",
+            "pattern": "09[0-9]{9}"
+          }
+        }
+      },
+      "Avatar": {
+        "type": "object",
+        "properties": {
+          "avatarSvg": {
+            "type": "string"
+          },
+          "queueVisibilityConfirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Change": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 1
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 72,
+            "minLength": 8
+          },
+          "confirmPassword": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "confirmPassword",
+          "currentPassword",
+          "password"
+        ]
+      },
+      "Organization": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ReservationCreate": {
+        "type": "object",
+        "properties": {
+          "restroomPreference": {
+            "type": "string",
+            "enum": [
+              "IRANIAN",
+              "WESTERN",
+              "ANY"
+            ],
+            "example": "ANY"
+          },
+          "estimatedDurationMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "example": 5,
+            "minimum": 1
+          },
+          "floorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restroomId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReservationView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ticketNumber": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "restroomId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restroomPreference": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "queueSequence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedDurationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estimatedEndAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "canceledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actualDurationSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organizationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestedRestroomId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "teamId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Feedback": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "issueCategories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 60,
+              "minLength": 0
+            },
+            "maxItems": 20,
+            "minItems": 0
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          }
+        }
+      },
+      "ExtensionResult": {
+        "type": "object",
+        "properties": {
+          "estimatedDurationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "estimatedEndAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Team": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "floorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitNumber": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "floorId",
+          "name",
+          "unitNumber"
+        ]
+      },
+      "Join": {
+        "type": "object",
+        "properties": {
+          "teamId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Decision": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          }
+        }
+      },
+      "Floor": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "floorNumber": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "floorNumber",
+          "name"
+        ]
+      },
+      "Register": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[A-Za-z0-9_.-]{1,64}"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 72,
+            "minLength": 8
+          },
+          "confirmPassword": {
+            "type": "string",
+            "minLength": 1
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "minLength": 0
+          },
+          "mobileNumber": {
+            "type": "string",
+            "pattern": "09[0-9]{9}"
+          },
+          "organizationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "teamId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organizationCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmPassword",
+          "firstName",
+          "lastName",
+          "password",
+          "username"
+        ]
+      },
+      "Refresh": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "refreshToken"
+        ]
+      },
+      "Login": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "password",
+          "username"
+        ]
+      },
+      "Create": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[A-Za-z0-9_.-]{1,64}"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 72,
+            "minLength": 8
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "minLength": 0
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "ADMIN"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "firstName",
+          "lastName",
+          "password",
+          "role",
+          "username"
+        ]
+      },
+      "Override": {
+        "type": "object",
+        "properties": {
+          "physicalVacancyConfirmed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "Preference": {
+        "type": "object",
+        "properties": {
+          "restroomPreference": {
+            "type": "string",
+            "enum": [
+              "IRANIAN",
+              "WESTERN",
+              "ANY"
+            ]
+          }
+        },
+        "required": [
+          "restroomPreference"
+        ]
+      },
+      "TeamPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "unitNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Maintenance": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "RESERVED",
+              "OCCUPIED",
+              "CLEANING",
+              "OUT_OF_SERVICE"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "FloorPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "floorNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Patch": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          }
+        }
+      },
+      "OrganizationPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string",
+            "writeOnly": true
+          }
+        }
+      },
+      "QueueEntry": {
+        "type": "object",
+        "properties": {
+          "ticketNumber": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "restroomPreference": {
+            "type": "string"
+          },
+          "queuePosition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "estimatedWaitingSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingTimeUncertain": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RoomView": {
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "teamId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "locationNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "locationDescription": {
+            "type": "string"
+          },
+          "accessible": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "restroomId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "restroomType": {
+            "type": "string"
+          },
+          "restroomStatus": {
+            "type": "string"
+          },
+          "occupantFirstName": {
+            "type": "string"
+          },
+          "estimatedEndAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remainingSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overtime": {
+            "type": "boolean"
+          },
+          "overtimeSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedWaitingSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingTimeUncertain": {
+            "type": "boolean"
+          },
+          "queueEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueEntry"
+            }
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SseEmitter": {
+        "type": "object",
+        "properties": {
+          "timeout": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Dashboard": {
+        "type": "object",
+        "properties": {
+          "floorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floorName": {
+            "type": "string"
+          },
+          "floorNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "restrooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomView"
+            }
+          },
+          "queueEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicEntry"
+            }
+          },
+          "activeReservation": {
+            "$ref": "#/components/schemas/ReservationView"
+          },
+          "estimatedWaitingSeconds": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "waitingTimeUncertain": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PublicEntry": {
+        "type": "object",
+        "properties": {
+          "ticketNumber": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "restroomPreference": {
+            "type": "string"
+          },
+          "queuePosition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "estimatedWaitingSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingTimeUncertain": {
+            "type": "boolean"
+          },
+          "avatarSvg": {
+            "type": "string"
+          }
+        }
+      },
+      "UserProfile": {
+        "type": "object",
+        "properties": {
+          "ID": {
+            "type": "string"
+          },
+          "FIRST_NAME": {
+            "type": "string"
+          },
+          "LAST_NAME": {
+            "type": "string"
+          },
+          "USERNAME": {
+            "type": "string"
+          },
+          "ROLE": {
+            "type": "string"
+          },
+          "EMAIL": {
+            "type": "string"
+          },
+          "MOBILE_NUMBER": {
+            "type": "string"
+          },
+          "organizationName": {
+            "type": "string"
+          },
+          "teamName": {
+            "type": "string"
+          },
+          "floorName": {
+            "type": "string"
+          },
+          "membershipStatus": {
+            "type": "string"
+          },
+          "membershipReason": {
+            "type": "string"
+          },
+          "onboardingStatus": {
+            "type": "string"
+          },
+          "platformRole": {
+            "type": "string"
+          },
+          "avatarSvg": {
+            "type": "string"
+          },
+          "organizationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "teamId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floorNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unitNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ENABLED": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floorAdminFloorIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "managedTeamIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "TicketInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "organizationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OwnFeedback": {
+        "properties": {
+          "reservationId": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issueCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "comment": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrganizationInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FloorInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organizationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "floorNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TeamInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organizationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "managerUserId": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Nearest": {
+        "properties": {
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceFloorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sourceUnitNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "available": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Recommendation"
+            }
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Recommendation"
+            }
+          }
+        }
+      },
+      "Recommendation": {
+        "properties": {
+          "restroomId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organizationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floorName": {
+            "type": "string"
+          },
+          "floorNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "teamId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "locationNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "locationDescription": {
+            "type": "string"
+          },
+          "accessible": {
+            "type": "boolean"
+          },
+          "restroomType": {
+            "type": "string"
+          },
+          "restroomStatus": {
+            "type": "string"
+          },
+          "estimatedWaitingSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingTimeUncertain": {
+            "type": "boolean"
+          },
+          "sameFloor": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

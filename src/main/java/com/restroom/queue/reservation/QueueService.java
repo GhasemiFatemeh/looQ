@@ -75,7 +75,7 @@ public class QueueService {
         store
             .jdbc()
             .query(
-                "select id,restroom_type,team_id from restroom where floor_id=? and enabled and status='AVAILABLE' order by id",
+                "select id,restroom_type,team_id from enabled_restroom where floor_id=? and status='AVAILABLE' order by id",
                 (row, n) -> {
                   dedicated.put(row.getLong(1), (Long) row.getObject(3));
                   return new AllocationPolicy.AvailableRoom(row.getLong(1), row.getString(2));
@@ -87,7 +87,7 @@ public class QueueService {
             .query(
                 """
  select r.* from reservation r join app_user u on u.id=r.user_id and u.enabled=1
- join membership m on m.user_id=u.id and m.status='ACTIVE' and m.team_id is not distinct from r.team_id
+ join membership m on m.user_id=u.id and m.status='ACTIVE' and (r.team_id is null or m.team_id=r.team_id)
  where r.floor_id=? and r.status='WAITING' order by queue_sequence
  """,
                 QueueStore.MAPPER,
@@ -147,6 +147,11 @@ public class QueueService {
     long floor = selected.id();
     scope.require(Objects.equals(scope.org(), selected.org()));
     store.lock(floor);
+    if (scope.team() != null
+        && store
+            .jdbc()
+            .queryForList("select id from enabled_team where id=?", scope.team())
+            .isEmpty()) throw new Failure("INVALID_TEAM", 409);
     if (preference == null) {
       if (exact == null) throw new Failure("INVALID_PREFERENCE", 400);
       preference = Types.RestroomPreference.ANY;
@@ -390,7 +395,7 @@ public class QueueService {
         store
             .jdbc()
             .queryForObject(
-                "select count(*) from restroom where floor_id=? and enabled and (team_id is null or team_id=?) and (?::bigint is null or id=?) and status not in ('CLEANING','OUT_OF_SERVICE') and (?='ANY' or restroom_type=?)",
+                "select count(*) from enabled_restroom where floor_id=? and (team_id is null or team_id=?) and (?::bigint is null or id=?) and status not in ('CLEANING','OUT_OF_SERVICE') and (?='ANY' or restroom_type=?)",
                 Integer.class,
                 floor,
                 team,

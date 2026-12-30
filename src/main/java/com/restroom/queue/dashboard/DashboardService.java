@@ -92,7 +92,7 @@ public class DashboardService {
         store
             .jdbc()
             .queryForList(
-                "select * from restroom where floor_id=? and enabled and (team_id is null or team_id=?) order by id",
+                "select * from enabled_restroom where floor_id=? and (team_id is null or team_id=?) order by id",
                 f.id(),
                 scope.team());
     var visibleRooms =

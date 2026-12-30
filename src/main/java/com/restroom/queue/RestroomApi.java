@@ -42,7 +42,7 @@ public class RestroomApi {
 
   private static final String ROOMS =
       """
- select id "restroomId",organization_id "organizationId",floor_id "floorId",team_id "teamId",name,location_number "locationNumber",
+ select id "restroomId",organization_id "organizationId",floor_id "floorId",team_id "teamId",(select t.name from team t where t.id=restroom.team_id) "teamName",name,location_number "locationNumber",
  location_description "locationDescription",restroom_type "restroomType",status "restroomStatus",accessible,enabled from restroom where organization_id=?
  """;
 
@@ -56,7 +56,9 @@ public class RestroomApi {
     var r = rows.getFirst();
     s.require(
         s.manages((Long) r.get("floorId"))
-            || s.visible((Long) r.get("teamId")) && (boolean) r.get("enabled"));
+            || s.visible((Long) r.get("teamId"))
+                && !db.queryForList("select 1 from enabled_restroom where id=?", restroomId)
+                    .isEmpty());
     return r;
   }
 
@@ -67,7 +69,7 @@ public class RestroomApi {
     s.member(orgId);
     return db.queryForList(
         ROOMS
-            + " and (?::bigint is null or floor_id=?) and (? or floor_id in(select floor_id from floor_admin where user_id=?) or (enabled and (team_id is null or team_id=?))) order by id",
+            + " and (?::bigint is null or floor_id=?) and (? or floor_id in(select floor_id from floor_admin where user_id=?) or (id in(select id from enabled_restroom) and (team_id is null or team_id=?))) order by id",
         orgId,
         floorId,
         floorId,
@@ -95,7 +97,8 @@ public class RestroomApi {
     store.access().checkFloor(s, org, r.floorId(), true);
     store.lock(r.floorId());
     if (r.teamId() != null
-        && db.queryForList("select 1 from team where floor_id=? and id=?", r.floorId(), r.teamId())
+        && db.queryForList(
+                "select 1 from enabled_team where floor_id=? and id=?", r.floorId(), r.teamId())
             .isEmpty()) throw new Failure("INVALID_TEAM", 400);
     boolean enabled = !Boolean.FALSE.equals(r.enabled());
     if (id == null)
@@ -162,12 +165,49 @@ public class RestroomApi {
       String restroomType,
       String restroomStatus,
       Long estimatedWaitingSeconds,
-      boolean waitingTimeUncertain) {}
+      boolean waitingTimeUncertain,
+      boolean sameFloor) {}
+
+  public record Nearest(
+      java.time.Instant serverTime,
+      long sourceFloorId,
+      Integer sourceUnitNumber,
+      List<Recommendation> available,
+      List<Recommendation> alternatives) {}
 
   @Transactional(
       readOnly = true,
       isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
   @GetMapping("/restrooms/nearest")
+  @io.swagger.v3.oas.annotations.Operation(
+      summary =
+          "Ordered room array by default. Set grouped=true for serverTime, sourceFloorId, sourceUnitNumber, available and alternatives.")
+  public Object findNearest(
+      Authentication a,
+      @RequestParam(defaultValue = "false") boolean grouped,
+      @RequestParam(required = false) Long floorId,
+      @RequestParam(required = false) Integer locationNumber,
+      @RequestParam(defaultValue = "ANY") Types.RestroomPreference restroomPreference) {
+    var s = store.access().scope(a.getName());
+    var home = store.access().floor(s, floorId);
+    var items = recommendations(s, home, locationNumber, restroomPreference);
+    if (!grouped) return items;
+    var groups =
+        items.stream()
+            .collect(
+                java.util.stream.Collectors.partitioningBy(
+                    r -> "AVAILABLE".equals(r.restroomStatus())));
+    return new Nearest(
+        java.time.Instant.now(),
+        home.id(),
+        locationNumber != null ? locationNumber : s.unit(),
+        groups.get(true),
+        groups.get(false));
+  }
+
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
   public List<Recommendation> nearest(
       Authentication a,
       @RequestParam(required = false) Long floorId,
@@ -175,12 +215,20 @@ public class RestroomApi {
       @RequestParam(defaultValue = "ANY") Types.RestroomPreference restroomPreference) {
     var s = store.access().scope(a.getName());
     var home = store.access().floor(s, floorId);
+    return recommendations(s, home, locationNumber, restroomPreference);
+  }
+
+  private List<Recommendation> recommendations(
+      Access.Scope s,
+      Access.Floor home,
+      Integer locationNumber,
+      Types.RestroomPreference restroomPreference) {
     int unit = locationNumber != null ? locationNumber : Objects.requireNonNullElse(s.unit(), 0);
     List<Recommendation> result = new ArrayList<>();
     var rows =
         db.queryForList(
             """
- select r.*,f.name floor_name,f.floor_number from restroom r join floor f on r.floor_id=f.id
+ select r.*,f.name floor_name,f.floor_number from enabled_restroom r join floor f on r.floor_id=f.id
  where r.organization_id=? and r.enabled and (r.team_id is null or r.team_id=?)
  and r.status not in ('CLEANING','OUT_OF_SERVICE') order by r.id
  """,
@@ -208,7 +256,8 @@ public class RestroomApi {
               type,
               (String) r.get("status"),
               eta,
-              eta == null));
+              eta == null,
+              (Long) r.get("floor_id") == home.id()));
     }
     result.sort(
         Comparator.comparing((Recommendation r) -> !"AVAILABLE".equals(r.restroomStatus()))
